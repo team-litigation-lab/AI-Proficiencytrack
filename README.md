@@ -1,9 +1,11 @@
 # LSH AI Proficiency Track
 
-The 10-day AI Proficiency and Mastery course: 200 slides with worked examples, practices, 33 knowledge checks, a final check and a capstone. It opens from its card on the LSH Academy Index.
+The 10-day AI Proficiency and Mastery course: 199 slides with worked examples, practices, 33 knowledge checks, a final check and a capstone. It opens from its card on the LSH Academy Index.
 
 - **Sign-in:** only through the LSH Training Portal (any signed-in person). The slides are not served to anyone else.
-- **Progress:** saved to the trainee's account. A day is done when every slide was reached and every knowledge check answered. The day's score is the share of first answers that were right. The course opens where the trainee stopped.
+- **Progress:** saved to the trainee's account. A day is done when every slide was reached and every knowledge check answered. A day's checks are scored on the first answers; they can be tried again, and the best try counts.
+- **Each day is its own set:** it opens on its title and goals, counts only its own slides and ends at the dashboard. The build refuses a slide in the wrong day.
+- **Scorecards:** the standard LSH Scorecard (`public/lsh-scorecard.js`, the same file as the other courses'; `public/scorecard.js` plugs this course in). A day is its knowledge checks and its practice; 80 passes. Trainers open Scorecards to see every trainee, score the practices (out of 15; the capstone out of 100), write feedback and download it. A trainee sees only their own.
 - **Trainers** can look through everything; nothing of theirs is saved.
 
 ## Set up on Cloudflare

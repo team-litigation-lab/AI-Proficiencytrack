@@ -45,16 +45,12 @@ x-shape { display: block; }
 #s .cap p { color: #fff; font-size: 34px; font-weight: 800; line-height: 1.12; text-transform: uppercase; }
 #s section.nopanel .side { display: none; }
 
-/* the cover, a day's opening slide and the statements: the navy of the panel, full width */
-#s section.divider, #s section.cover { background: linear-gradient(rgba(255,255,255,.03) 2px, transparent 2px) 0 0/54px 54px, linear-gradient(90deg, rgba(255,255,255,.03) 2px, transparent 2px) 0 0/54px 54px, linear-gradient(120deg, #232b45 0%, #161d31 100%); padding: 100px calc(var(--r) + 120px) 100px 150px; justify-content: center; }
+/* a day's opening slide and the statements: the navy of the panel, full width */
+#s section.divider { background: linear-gradient(rgba(255,255,255,.03) 2px, transparent 2px) 0 0/54px 54px, linear-gradient(90deg, rgba(255,255,255,.03) 2px, transparent 2px) 0 0/54px 54px, linear-gradient(120deg, #232b45 0%, #161d31 100%); padding: 100px calc(var(--r) + 120px) 100px 150px; justify-content: center; }
 #s section.divider h1 { font-size: 132px; line-height: 1; color: #fff; }
 #s section.divider .part { font-size: 92px; color: var(--gold); font-weight: 800; }
 #s section.divider p.sub { font-size: 50px; line-height: 1.25; max-width: 1650px; color: #e6eaf3; }
 #s section.divider x-shape { display: none; }
-#s section.cover > div { color: #fff; }
-#s section.cover h1 { font-size: 124px !important; line-height: 1; color: #fff; }
-#s section.cover .eyebrow { font-size: 38px; color: var(--gold); }
-#s section.cover .lead { color: #e6eaf3; font-size: 46px; }
 
 /* cards and answers carry the track's orange edge */
 #s .std .card, #s .std .sample, #s .std .fstep { border: 2px solid var(--line); border-left: 10px solid var(--orange); border-radius: 14px; box-shadow: 0 8px 18px -12px rgba(15,23,42,.35); background: #fff; }
@@ -79,6 +75,6 @@ x-shape { display: block; }
 #s.phone .tbl, #s.phone .tbl tbody, #s.phone .tbl tr, #s.phone .tbl td { display: block; width: 100%; }
 #s.phone .tbl colgroup, #s.phone .tbl thead { display: none; }
 #s.phone .tbl tr { margin-bottom: 22px; border: 2px solid var(--line); border-left: 10px solid var(--orange); border-radius: 14px; overflow: hidden; } #s.phone .tbl td { border: 0; padding: 10px 24px; }
-#s.phone section.divider, #s.phone section.cover { padding: 90px 50px; } #s.phone section.divider h1, #s.phone section.cover h1 { font-size: 84px !important; }
+#s.phone section.divider { padding: 90px 50px; } #s.phone section.divider h1 { font-size: 84px !important; }
 #s .std .tbl td.k { font-weight: 800; }
 #s.phone .fit * { max-width: 100%; }

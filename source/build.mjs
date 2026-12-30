@@ -7,6 +7,9 @@ const words = (h) => h.replace(/<br\s*\/?>/g, " ").replace(/<[^>]+>/g, "").repla
 const inside = (html, re) => words((html.match(re) || [, ""])[1]);
 const slides = [], key = {}, spans = []; let n = 0;
 days.forEach((day, d) => {
+  // a day stands on its own: it opens with its title and goals, and only its own numbered slides are in it
+  const own = day.slides.filter((id) => /^(m|goals|pm|recap)\d+$/.test(id));
+  if (day.slides[0] !== `m${d + 1}` || day.slides[1] !== `goals${d + 1}` || own.some((id) => id.replace(/\D+/, "") !== String(d + 1))) throw new Error(`Day ${d + 1}: its title, then its goals, then only its own slides`);
   for (const id of day.slides) {
     const html = fs.readFileSync(`source/slides/${id}.html`, "utf8").trim();
     // this repository is public: speaker notes and practice answer keys are never kept here
@@ -22,9 +25,10 @@ days.forEach((day, d) => {
     }
     slides.push(s);
   }
-  spans.push({ title: day.title, icon: day.icon, theme: day.theme, from: n + 1, to: (n += day.slides.length) });
+  const mark = slides.filter((s) => s.kind === "practice" && day.slides.includes(s.id)); if (mark.length !== 1) throw new Error(`Day ${d + 1} should have one practice`);
+  spans.push({ practice: mark[0].title, outOf: mark[0].id === "capstone" ? 100 : 15, title: day.title, icon: day.icon, theme: day.theme, from: n + 1, to: (n += day.slides.length) });
 });
 const made = "/* Made by source/build.mjs: change source/ and build again, not this file. */\n", line = (o) => JSON.stringify(o).replace(/<\//g, "<\\/");
 fs.writeFileSync("public/slides.js", `${made}window.COURSE = { days: [\n${spans.map(line).join(",\n")}\n], slides: [\n${slides.map(line).join(",\n")}\n] };\n`);
-fs.writeFileSync("worker/course.js", `${made}export const DAYS = ${JSON.stringify(spans.map(({ from, to }) => ({ from, to })))};\nexport const KEY = ${JSON.stringify(key)};\n`);
+fs.writeFileSync("worker/course.js", `${made}export const DAYS = ${JSON.stringify(spans.map(({ from, to, outOf }) => ({ from, to, outOf })))};\nexport const KEY = ${JSON.stringify(key)};\n`);
 console.log(`${slides.length} slides, ${Object.keys(key).length} knowledge checks, ${days.length} days.`);

@@ -9,7 +9,9 @@
  *   sess:<cookie hash>    {role, id, name} (8 hours)
  *   progress:<account>    a trainee's {name, batch, slide, seen, answers, days, updatedAt}, by their Portal account id, kept a year
  *                         after they last used the course. seen = {day: slides reached}, answers = {check: first answer},
+ *                         runs = {day: tries started after the first}, best = {day: best score of a finished try},
  *                         days = {n: {seen, slides, done, doneAt, score}}
+ *   marks:<account>       what trainers gave them: {scores: {day: {score, by, at}}, pieces: {"day|piece": {text, at}}}
  */
 import { DAYS, KEY } from "./course.js";
 
@@ -27,29 +29,53 @@ const get = async (env, k) => parse((await env.LSH_KV.get(PREFIX + k)) || "null"
 const put = (env, k, v, ttl) => env.LSH_KV.put(PREFIX + k, JSON.stringify(v), { expirationTtl: ttl });
 
 /* ---------- progress ---------- */
-// What the browser sends is merged, never trusted to replace: slides reached only go up, and a check's first answer stays.
+// What the browser sends is merged, never trusted to replace: slides reached only go up, and in one try at a day's checks the first
+// answer stays. A new try (runs[day] one higher) starts that day's checks again; the best finished try is kept (best[day]).
+const checksOf = (n) => Object.keys(KEY).filter((id) => KEY[id].day === n);
+const scoreOf = (n, answers) => { const c = checksOf(n); return c.every((id) => answers[id]) ? Math.round(100 * c.filter((id) => answers[id] === KEY[id].answer).length / c.length) : null; };
 export function mergeProgress(old, inc) {
   old = isObj(old) ? old : {}; inc = isObj(inc) ? inc : {};
-  const out = { slide: DAYS.some((d) => inc.slide >= d.from && inc.slide <= d.to) ? Math.floor(inc.slide) : old.slide || 1, seen: {}, answers: {} };
+  const out = { slide: DAYS.some((d) => inc.slide >= d.from && inc.slide <= d.to) ? Math.floor(inc.slide) : DAYS.some((d) => old.slide >= d.from && old.slide <= d.to) ? old.slide : 1, seen: {}, answers: {}, runs: {}, best: {} };
+  const num = (o, n) => Math.floor(Number(isObj(o) ? o[n] : 0)) || 0;
   DAYS.forEach((d, i) => {
-    const n = i + 1, v = [old.seen, inc.seen].map((s) => Math.floor(Number(isObj(s) ? s[n] : 0)) || 0);
-    const most = Math.min(d.to - d.from + 1, Math.max(0, ...v));
-    if (most) out.seen[n] = most;
+    const n = i + 1, most = Math.min(d.to - d.from + 1, Math.max(0, num(old.seen, n), num(inc.seen, n))); if (most) out.seen[n] = most;
+    const a = isObj(old.answers) ? old.answers : {}, b = isObj(inc.answers) ? inc.answers : {}, ra = num(old.runs, n), rb = Math.min(num(inc.runs, n), 999);
+    const from = rb > ra ? [b] : rb < ra ? [a] : [a, b]; if (Math.max(ra, rb) > 0) out.runs[n] = Math.max(ra, rb);
+    for (const src of from) for (const id of checksOf(n)) if (!out.answers[id] && /^[A-D]$/.test(src[id] || "")) out.answers[id] = src[id];
+    const tries = [isObj(old.best) && Number.isFinite(old.best[n]) ? old.best[n] : null, scoreOf(n, a), scoreOf(n, out.answers)].filter((x) => x !== null);
+    if (tries.length) out.best[n] = Math.max(...tries);
   });
-  for (const src of [old.answers, inc.answers]) if (isObj(src)) for (const id of Object.keys(KEY))
-    if (!out.answers[id] && /^[A-D]$/.test(src[id] || "")) out.answers[id] = src[id];
   return out;
 }
 export function dayProgress(p, before = {}) {
   const out = {};
   DAYS.forEach((d, i) => {
-    const n = i + 1, checks = Object.keys(KEY).filter((id) => KEY[id].day === n), given = checks.filter((id) => p.answers[id]);
-    const seen = p.seen[n] || 0; if (!seen && !given.length) return;
-    const all = given.length === checks.length, done = all && seen >= d.to - d.from + 1, was = isObj(before) && isObj(before[n]) ? before[n] : {};
-    out[n] = { seen, slides: d.to - d.from + 1, done, ...(done ? { doneAt: was.doneAt || new Date().toISOString() } : {}),
-      ...(all && checks.length ? { score: Math.round(100 * checks.filter((id) => p.answers[id] === KEY[id].answer).length / checks.length) } : {}) };
+    const n = i + 1, seen = p.seen[n] || 0, all = p.best[n] !== undefined; if (!seen && !checksOf(n).some((id) => p.answers[id])) return;
+    const done = all && seen >= d.to - d.from + 1, was = isObj(before) && isObj(before[n]) ? before[n] : {};
+    out[n] = { seen, slides: d.to - d.from + 1, done, ...(done ? { doneAt: was.doneAt || new Date().toISOString() } : {}), ...(all ? { score: p.best[n] } : {}) };
   });
   return out;
+}
+
+/* ---------- the trainer's marks: a score for each day's practice, and words on any graded piece ---------- */
+export function mergeMarks(old, inc, by) {
+  const out = { scores: { ...(isObj(old) && isObj(old.scores) ? old.scores : {}) }, pieces: { ...(isObj(old) && isObj(old.pieces) ? old.pieces : {}) } }, at = new Date().toISOString();
+  if (isObj(inc.scores)) for (const [n, v] of Object.entries(inc.scores)) {
+    const d = DAYS[n - 1]; if (!d) continue;
+    if (v === null) delete out.scores[n];
+    else if (typeof v !== "number" || !(v >= 0 && v <= d.outOf)) return null;
+    else if (!out.scores[n] || out.scores[n].score !== v) out.scores[n] = { score: v, by, at };
+  }
+  if (isObj(inc.pieces)) { out.pieces = {}; for (const [k, v] of Object.entries(inc.pieces).slice(0, 40)) if (/^\d+\|/.test(k) && k.length < 160 && isObj(v) && String(v.text || "").trim()) out.pieces[k] = { text: String(v.text).trim().slice(0, 4000), at: String(v.at || at).slice(0, 30) }; }
+  return out;
+}
+async function everyone(env) {
+  const names = []; let cursor;
+  do { const r = await env.LSH_KV.list({ prefix: PREFIX + "progress:", cursor }); r.keys.forEach((k) => names.push(k.name)); cursor = r.list_complete ? undefined : r.cursor; } while (cursor);
+  const keys = names.concat(names.map((k) => k.replace("progress:", "marks:"))), got = new Map();
+  for (let i = 0; i < keys.length; i += 100) for (const [k, v] of await env.LSH_KV.get(keys.slice(i, i + 100))) got.set(k, parse(v || "null"));
+  return names.map((k) => [k.slice((PREFIX + "progress:").length), got.get(k), got.get(k.replace("progress:", "marks:"))]).filter(([, r]) => isObj(r))
+    .map(([id, r, marks]) => { const progress = mergeProgress(r, {}); return { id, name: r.name, batch: r.batch, updatedAt: r.updatedAt, progress, days: dayProgress(progress, r.days), marks: mergeMarks(marks, {}) }; });
 }
 
 /* ---------- the page someone who can't come in sees ---------- */
@@ -74,6 +100,8 @@ async function signIn(env, ticket) {
   if (await get(env, used)) return page(401, "This Link Was Already Used", AGAIN);
   await put(env, used, 1, 900);
   const me = who.admin ? { role: "trainer", name: String(who.name || "Trainer") } : { role: "trainee", id: String(who.u), name: String(who.full || `${who.first} ${who.last}`), batch: String(who.batch || "") };
+  // on the Scorecards from their first visit, under the name and batch they have on the Portal now
+  if (me.id) { const rec = (await get(env, "progress:" + me.id)) || {}; if (rec.name !== me.name || rec.batch !== me.batch) await put(env, "progress:" + me.id, { ...rec, name: me.name, batch: me.batch, updatedAt: rec.updatedAt || new Date().toISOString() }, KEEP); }
   const id = hex(crypto.getRandomValues(new Uint8Array(32)));
   await put(env, "sess:" + await sha(id), me, HOURS * 3600);
   return new Response(null, { status: 302, headers: { ...HEAD, "Cache-Control": "no-store", Location: "/?in=1", "Set-Cookie": `${COOKIE}=${id}; Path=/; Max-Age=${HOURS * 3600}; HttpOnly; Secure; SameSite=Lax` } });
@@ -101,14 +129,21 @@ export default {
       const trainee = me.role === "trainee";
       if (path === "/api/me") {
         const rec = trainee ? await get(env, "progress:" + me.id) : null, progress = mergeProgress(rec, {});
-        return json({ role: me.role, name: me.name, progress, days: dayProgress(progress, rec && rec.days) });
+        return json({ role: me.role, name: me.name, progress, days: dayProgress(progress, rec && rec.days), ...(trainee ? { id: me.id, batch: me.batch, marks: mergeMarks(await get(env, "marks:" + me.id), {}) } : {}) });
       }
-      if (path === "/api/progress") {
+      if (path === "/api/trainees") return trainee ? json({ error: "For trainers" }, 403) : json({ trainees: await everyone(env) });
+      if (path === "/api/progress" || path === "/api/marks") {
         if (request.method !== "POST") return json({ error: "POST only" }, 405);
         const origin = request.headers.get("Origin");
         if (origin && origin !== url.origin) return json({ error: "Not allowed" }, 403);
-        const text = await request.text(), inc = text.length < 20000 ? parse(text) : null;
+        const text = await request.text(), inc = text.length < 200000 ? parse(text) : null;
         if (!isObj(inc)) return json({ error: "Bad request" }, 400);
+        if (path === "/api/marks") {
+          if (trainee) return json({ error: "For trainers" }, 403);
+          const id = String(inc.id || ""); if (!/^[\w-]{1,80}$/.test(id) || !(await get(env, "progress:" + id))) return json({ error: "No such trainee" }, 404);
+          const marks = mergeMarks(await get(env, "marks:" + id), inc, me.name); if (!marks) return json({ error: "That score isn't possible" }, 400);
+          await put(env, "marks:" + id, marks, KEEP); return json({ ok: true, marks });
+        }
         const old = trainee ? await get(env, "progress:" + me.id) : null, p = mergeProgress(old, inc), days = dayProgress(p, old && old.days);
         // a trainer looks round without anything being saved
         if (trainee) await put(env, "progress:" + me.id, { name: me.name, batch: me.batch, ...p, days, updatedAt: new Date().toISOString() }, KEEP);

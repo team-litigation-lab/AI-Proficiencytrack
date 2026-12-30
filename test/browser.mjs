@@ -10,7 +10,7 @@ const env = makeEnv(), shots = process.env.SHOTS;
 const server = http.createServer(async (q, s) => {
   const chunks = []; for await (const c of q) chunks.push(c);
   const r = await worker.fetch(new Request("http://localhost:" + server.address().port + q.url, { method: q.method, headers: Object.fromEntries(Object.entries(q.headers).filter(([k]) => k !== "host")), body: chunks.length ? Buffer.concat(chunks) : undefined }), env);
-  s.writeHead(r.status, Object.fromEntries(r.headers)); s.end(Buffer.from(await r.arrayBuffer()));
+  s.writeHead(r.status, { ...Object.fromEntries(r.headers), ...(r.headers.getSetCookie().length ? { "set-cookie": r.headers.getSetCookie() } : {}) }); s.end(Buffer.from(await r.arrayBuffer()));
 });
 await new Promise((r) => server.listen(0, r));
 const base = "http://localhost:" + server.address().port, browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});

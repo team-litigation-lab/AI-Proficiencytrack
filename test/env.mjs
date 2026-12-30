@@ -5,7 +5,7 @@ export function makeEnv() {
   const store = new Map();
   return { store,
     LSH_KV: { get: async (k) => Array.isArray(k) ? new Map(k.map((x) => [x, store.get(x) ?? null])) : store.get(k) ?? null,
-      list: async ({ prefix, cursor }) => { const all = [...store.keys()].filter((k) => k.startsWith(prefix)).sort(), i = +(cursor || 0), done = i + 2 >= all.length; return { keys: all.slice(i, i + 2).map((name) => ({ name })), list_complete: done, ...(done ? {} : { cursor: String(i + 2) }) }; }, put: async (k, v) => void store.set(k, String(v)) },
+      list: async ({ prefix, cursor }) => { const all = [...store.keys()].filter((k) => k.startsWith(prefix)).sort(), i = +(cursor || 0), done = i + 2 >= all.length; return { keys: all.slice(i, i + 2).map((name) => ({ name })), list_complete: done, ...(done ? {} : { cursor: String(i + 2) }) }; }, put: async (k, v) => void store.set(k, String(v)), delete: async (k) => void store.delete(k) },
     ASSETS: { fetch: async (r) => { let p = new URL(r.url).pathname; if (p === "/") p = "/index.html"; const f = "public" + p;
       return fs.existsSync(f) && fs.statSync(f).isFile() ? new Response(fs.readFileSync(f), { headers: { "Content-Type": TYPES[f.split(".").pop()] || "application/octet-stream" } }) : new Response("not found", { status: 404 }); } } };
 }

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>AI Proficiency Training</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=Poppins:wght@700;800&display=swap">
+<link rel="stylesheet" href="/course.css">
+<script src="/lsh-no-copy.js"></script>
+<script src="/slides-data.js"></script>
+<script src="/course.js" defer></script>
+</head>
+<body>
+<header class="top">
+    <img src="/lsh-logo-dark.svg" alt="Legal Support Help" width="68" height="42">
+    <h1>AI Proficiency And Mastery</h1>
+    <span class="who" id="who"></span>
+    <a class="pill" href="https://cm-training-activity.pages.dev/programs.html">LSH Academy Index</a>
+</header>
+<main class="stage" id="stage">
+    <div class="bar">
+        <select id="day" aria-label="Training day"></select>
+        <div class="meter" id="meter" role="progressbar" aria-label="Slides reached today" aria-valuemin="0"><i></i></div>
+        <span class="count" id="count"></span>
+        <button type="button" class="pill" id="full">Full screen</button>
+    </div>
+    <img id="slide" alt="" width="1920" height="1080">
+    <div class="bar foot">
+        <button type="button" class="pill" id="prev">← Previous</button>
+        <div class="mid">
+            <div class="ask" id="ask" role="group" aria-label="Choose your answer" hidden><span>Your answer</span><button type="button">A</button><button type="button">B</button><button type="button">C</button><button type="button">D</button></div>
+            <p class="note" id="note" role="status"></p>
+        </div>
+        <button type="button" class="pill go" id="next">Next →</button>
+    </div>
+</main>
+<section class="sr" id="text" aria-live="polite"></section>
+<noscript>This course needs JavaScript.</noscript>
+</body>
+</html>

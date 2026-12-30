@@ -101,16 +101,22 @@
 
     /* ---------- 🧪 one day's Practice Lab: what you are given, then a box for each step, then hand it in ---------- */
     let steps = 0;
+    // the words of the task and of the result: as big as the page has room for
+    function grow() {
+        const wide = innerWidth > 1000, max = Math.min(32, Math.max(20, innerWidth / 58));
+        for (const el of document.querySelectorAll('.lab:not([hidden]) .grow')) { let s = wide ? max : 18; const box = el.closest('.fill'); el.style.fontSize = s + 'px'; while (wide && s > 15 && box.scrollHeight > box.clientHeight + 1) el.style.fontSize = (s -= .5) + 'px'; }
+    }
+    window.addEventListener('resize', grow); if (document.fonts) document.fonts.ready.then(grow);
     function lab() {
         const d = days[day], n = day + 1, s = slides[d.lab - 1], w = p.work[n] || { a: [] }, t = document.createElement('div'); t.innerHTML = s.html;
         const given = t.querySelector('.panel'), todo = [...t.querySelectorAll('.step')], tag = given.querySelector('.tag'); if (tag) tag.remove(); steps = todo.length;
         const m = marked(day), words = (((me.marks || {}).pieces || {})[`${n}|${n === 10 ? 'Capstone' : 'Practice'}: ${d.practice}`] || {}).text;
         let rubric = ''; if (n === 10) { const r = document.createElement('div'); r.innerHTML = slides[d.lab].html; const tb = r.querySelector('table'); tb.removeAttribute('class'); tb.querySelectorAll('colgroup').forEach((x) => x.remove()); rubric = `<details><summary>📐 ${esc(slides[d.lab].title)}</summary>${tb.outerHTML}<p>${r.querySelector('.callout').textContent}</p></details>`; }
         $('lab').innerHTML = `<header class="lab-h"><div><small>${esc(s.topic)}</small><h1>${esc(s.title)}</h1></div>${m ? `<span class="badge">Score ${m.score} / ${d.outOf}</span>` : `${staff ? '' : `<span class="badge">Out of ${d.outOf}</span>`}`}</header>
-            <div class="lab-b"><section class="given"><h2>📂 ${esc(tag ? tag.textContent : 'The Task')}</h2><div>${given.innerHTML}${rubric}${/fictional/i.test(s.html) ? '<p class="src">Fictional scenario. Never put client information here.</p>' : ''}${staff ? '<button type="button" class="btn" id="copy">📋 Copy This Text For Your AI Tool</button>' : ''}</div></section>
+            <div class="lab-b"><section class="given"><h2>📂 ${esc(tag ? tag.textContent : 'The Task')}</h2><div class="fill grow">${given.innerHTML}${rubric}${/fictional/i.test(s.html) ? '<p class="src">Fictional scenario. Never put client information here.</p>' : ''}${staff ? '<button type="button" class="btn" id="copy">📋 Copy This Text For Your AI Tool</button>' : ''}</div></section>
             <section class="todo"><h2>✍️ Your Work</h2><div>${words ? `<p class="said"><b>💬 From your trainer:</b> ${esc(words)}</p>` : ''}${todo.map((x, i) => `<label><span><i>${i + 1}</i><b>${x.querySelector('h3').innerHTML}</b> ${x.querySelector('.step-body p').innerHTML}</span><textarea data-step="${i}" maxlength="6000" rows="2" placeholder="Write or paste your answer here">${esc(w.a[i] || '')}</textarea></label>`).join('')}${staff ? `<div class="selfcheck" id="selfcheck" hidden><h3>🔎 Now Check It Yourself</h3><ul>${window.LSH_STAFF.check(s.id).map((c) => `<li>${c}</li>`).join('')}</ul><p>Found something? Change it above: it saves by itself.</p></div>` : ''}</div></section></div>
             <div class="bar"><button type="button" class="btn" data-go="day${n}-${size(d)}">← Lesson</button><p class="note" id="lab-note" role="status"></p><button type="button" class="btn hand" id="hand">📤 Hand In</button><button type="button" class="gold" data-go="day${n}-check">Knowledge Check →</button></div>`;
-        labNote();
+        labNote(); grow();
     }
     const filled = () => { const a = (p.work[day + 1] || { a: [] }).a; return range(1, steps).filter((i) => (a[i - 1] || '').trim()).length; };
     function labNote(say, bad) {
@@ -140,13 +146,14 @@
         const d = days[day], n = day + 1, qs = quiz(d), did = qs.filter(given), all = did.length === qs.length, right = qs.filter((q) => given(q) === slides[q - 1].key).length, now = Math.round(100 * right / qs.length), best = Math.max(all ? now : 0, score(day) >= 0 ? score(day) : 0), ok = best >= PASS, name = n === 10 ? 'Final Knowledge Check' : 'Knowledge Check';
         const last = n === 10, go = `day${n}-check-${(all ? 0 : qs.findIndex((q) => !given(q))) + 1}`;
         const intro = `<div class="kc-start"><span class="ring">✅</span><h2>${did.length ? `${did.length} Of ${qs.length} Answered` : `${qs.length} Questions On Today’s Lesson`}</h2><p>The answer and the reason show after each one. <b>${PASS}% passes</b>, and you can take it again: your best try counts.${score(day) >= 0 ? ` Your best so far: <b>${score(day)}%</b>.` : ''}</p><button type="button" class="gold" data-go="${go}">${did.length ? 'Continue' : 'Start'} The Knowledge Check →</button></div>`;
-        const card = `<div class="kc-done"><div class="kc-score ${now >= PASS ? 'ok' : 'no'}"><b>${now}%</b><span>${right} of ${qs.length} right</span><em>${now >= PASS ? 'Passed' : ok ? `Passed before with ${best}%` : `Not passed yet: ${PASS}% passes`}</em></div>
-            <ol>${qs.map((q) => { const s = slides[q - 1], a = given(q), good = a === s.key; return `<li class="${good ? 'ok' : 'no'}"><b>${good ? '✓' : '✗'} ${esc(s.title)}</b><p>${good ? '' : `You chose: ${esc(dot(option(s, a)))}<br>`}<strong>Answer: ${esc(dot(option(s, s.key)))}</strong> ${esc(why(s))}</p></li>`; }).join('')}</ol></div>`;
-        $('check').innerHTML = `<header class="lab-h"><div><small>Day ${n} · ${esc(d.title)}</small><h1>${name}</h1></div><span class="badge">${all ? 'Your Result' : `${qs.length} Questions`}</span></header><div class="kc">${all ? card : intro}</div>
+        const card = `<div class="kc-done grow"><div class="kc-score ${now >= PASS ? 'ok' : 'no'}"><b>${now}%</b><span>${right} of ${qs.length} right</span><em>${now >= PASS ? 'Passed' : ok ? `Passed before with ${best}%` : `Not passed yet: ${PASS}% passes`}</em></div>
+            <ol${qs.length > 4 ? ' class="two"' : ''}>${qs.map((q) => { const s = slides[q - 1], a = given(q), good = a === s.key; return `<li class="${good ? 'ok' : 'no'}"><b>${good ? '✓' : '✗'} ${esc(s.title)}</b><p>${good ? '' : `You chose: ${esc(dot(option(s, a)))}<br>`}<strong>Answer: ${esc(dot(option(s, s.key)))}</strong> ${esc(why(s))}</p></li>`; }).join('')}</ol></div>`;
+        $('check').innerHTML = `<header class="lab-h"><div><small>Day ${n} · ${esc(d.title)}</small><h1>${name}</h1></div><span class="badge">${all ? 'Your Result' : `${qs.length} Questions`}</span></header><div class="kc fill">${all ? card : intro}</div>
             <div class="bar"><button type="button" class="btn" data-go="day${n}-practice">← Practice Lab</button>${all && now < 100 ? '<button type="button" class="btn hand" id="again">↻ Take It Again</button>' : ''}<p class="note${unsaved ? ' bad' : (done[n] || {}).done ? ' good' : ''}" role="status">${unsaved ? 'Not saved yet. Trying again.' : (done[n] || {}).done ? `Day ${n} is finished` : all && ok && !trainer ? `Still to do today: ${[!read(day) && 'the lesson', !sent(day) && 'the Practice Lab'].filter(Boolean).join(' and ') || 'nothing'}` : ''}</p>
-            ${all ? `<button type="button" class="btn" data-go="">Dashboard</button>${last ? '<button type="button" class="gold" id="card">My Scorecard →</button>' : `<button type="button" class="gold" data-go="day${n + 1}-1">Day ${n + 1} →</button>`}` : ''}</div>`;
+            ${all ? `${last ? '<button type="button" class="btn" id="card">My Scorecard</button>' : ''}<button type="button" class="gold" data-go="">Back To The Day Cards →</button>` : ''}</div>`;   // (never on into the next day: a day is started from its card)
+        grow();
         if ($('card') && staff && trainer) $('card').remove();
-        if ($('card')) { $('card').textContent = trainer ? 'Scorecards →' : 'My Scorecard →'; $('card').onclick = scorecard; }
+        if ($('card')) { $('card').textContent = trainer ? 'Scorecards' : 'My Scorecard'; $('card').onclick = scorecard; }
         if ($('again')) $('again').onclick = () => { p.runs[n] = (p.runs[n] || 0) + 1; qs.forEach((q) => { delete p.answers[slides[q - 1].id]; }); dirty = true; save(); open(`day${n}-check-1`); };
     }
 

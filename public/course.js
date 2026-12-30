@@ -106,7 +106,7 @@
         const wide = innerWidth > 1000, max = Math.min(32, Math.max(20, innerWidth / 58));
         for (const el of document.querySelectorAll('.lab:not([hidden]) .grow')) { let s = wide ? max : 18; const box = el.closest('.fill'); el.style.fontSize = s + 'px'; while (wide && s > 15 && box.scrollHeight > box.clientHeight + 1) el.style.fontSize = (s -= .5) + 'px'; }
     }
-    window.addEventListener('resize', grow); if (document.fonts) document.fonts.ready.then(grow);
+    window.addEventListener('resize', grow); if (document.fonts) { document.fonts.ready.then(grow); document.fonts.addEventListener('loadingdone', grow); }
     function lab() {
         const d = days[day], n = day + 1, s = slides[d.lab - 1], w = p.work[n] || { a: [] }, t = document.createElement('div'); t.innerHTML = s.html;
         const given = t.querySelector('.panel'), todo = [...t.querySelectorAll('.step')], tag = given.querySelector('.tag'); if (tag) tag.remove(); steps = todo.length;

@@ -1,16 +1,21 @@
-// A stand-in for Cloudflare: the KV namespace in memory, the files of public/, and the Portal's ticket (its makeTicket).
+// A stand-in for Cloudflare: the KV namespace in memory, the files of public/, and the Portal's /api/verify-ticket.
 import fs from "node:fs";
-import crypto from "node:crypto";
-export const SECRET = "test-secret";
 const TYPES = { html: "text/html; charset=utf-8", js: "text/javascript", css: "text/css", svg: "image/svg+xml", png: "image/png", webp: "image/webp" };
-export function makeEnv(secret = SECRET) {
+export function makeEnv() {
   const store = new Map();
-  return { store, PORTAL_SSO_SECRET: secret,
+  return { store,
     LSH_KV: { get: async (k) => store.get(k) ?? null, put: async (k, v) => void store.set(k, String(v)) },
     ASSETS: { fetch: async (r) => { let p = new URL(r.url).pathname; if (p === "/") p = "/index.html"; const f = "public" + p;
       return fs.existsSync(f) && fs.statSync(f).isFile() ? new Response(fs.readFileSync(f), { headers: { "Content-Type": TYPES[f.split(".").pop()] || "application/octet-stream" } }) : new Response("not found", { status: 404 }); } } };
 }
-export function ticket(body, secret = SECRET) {
-  const p = Buffer.from(JSON.stringify({ p: "AI PROFICIENCY TRAINING", exp: Date.now() + 300000, j: crypto.randomBytes(6).toString("hex"), ...body })).toString("base64url");
-  return p + "." + crypto.createHmac("sha256", "portal-sso:" + secret).update(p).digest("base64url");
-}
+// the Portal: a ticket is whatever answer the test wants its check to give
+const real = globalThis.fetch; let n = 0; const answers = new Map();
+export const ticket = (answer) => { const t = "ticket-" + ++n; answers.set(t, answer); return t; };
+globalThis.fetch = async (u, o) => {
+  if (String(u) !== "https://cm-training-activity.pages.dev/api/verify-ticket") return real(u, o);
+  const a = answers.get(JSON.parse(o.body).ticket);
+  if (a === "down") throw new Error("offline");
+  return new Response(JSON.stringify(a || { ok: false, code: "signature" }), { status: a ? 200 : 401 });
+};
+export const trainee = (o = {}) => ({ ok: true, first: "Ana", last: "Cruz", batch: "B100926", full: "Ana Cruz", u: "7", p: "aitrack", ...o });
+export const trainer = { ok: true, admin: true, name: "Coach", p: "aitrack" };

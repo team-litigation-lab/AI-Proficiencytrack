@@ -8,7 +8,7 @@
     let me;
     try {
         const r = await fetch('/api/me', { cache: 'no-store' });
-        if (r.status === 401 || r.status === 403) return location.reload();   // the Worker says why
+        if (r.status === 401 || r.status === 403) return location.replace('/');   // signed out: the Portal signs them in again
         me = await r.json(); if (!r.ok) throw 0;
     } catch (e) { $('note').textContent = "The course couldn't load. Check your connection and refresh the page."; return; }
     const p = me.progress; let done = me.days || {}, at = valid(location.hash.slice(1)) || p.slide || 1;
@@ -26,7 +26,7 @@
         clearTimeout(timer); if (!dirty) return; dirty = false;
         try {
             const r = await fetch('/api/progress', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p), keepalive: !!leaving });
-            if (r.status === 401 || r.status === 403) return location.reload();
+            if (r.status === 401) return location.replace('/');
             if (!r.ok) throw 0;
             const d = await r.json(); done = d.days; labels(); if (warned) { warned = false; tell(); }
         } catch (e) { dirty = true; if (!leaving) { warned = true; $('note').textContent = 'Not saved yet. Trying again.'; timer = setTimeout(save, 15000); } }
@@ -54,7 +54,7 @@
         $('next').textContent = at === day.to && at < N ? `Day ${d + 2} →` : 'Next →';
         const h = document.createElement('h2'); h.textContent = s.title;
         $('text').replaceChildren(h, ...s.text.concat(s.answer && given ? [s.answer] : []).map((t) => { const e = document.createElement('p'); e.textContent = t; return e; }));
-        tell(); history.replaceState(null, '', '#' + at); later();
+        tell(); history.replaceState(null, '', '/#' + at); later();
         if (at < N) new Image().src = src(at + 1);
     }
     function answer(l) { const s = slides[at - 1]; if (!s.answer || p.answers[s.id]) return; p.answers[s.id] = l; show(at); $('next').focus(); dirty = true; save(); }

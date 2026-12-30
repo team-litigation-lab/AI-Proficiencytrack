@@ -2,15 +2,13 @@
 
 The 10-day AI Proficiency and Mastery course: 200 slides with worked examples, practices, 33 knowledge checks, a final check and a capstone. It opens from its card on the LSH Academy Index.
 
-- **Sign-in:** only through the LSH Training Portal (program `AI PROFICIENCY TRAINING`). The slides are not served to anyone else.
-- **Progress:** saved to the trainee's account. A day is done when every slide was reached and every knowledge check answered. The day's score is the share of first answers that were right. Trainers see both on the Portal, in Trainee Progress.
+- **Sign-in:** only through the LSH Training Portal (any signed-in person). The slides are not served to anyone else.
+- **Progress:** saved to the trainee's account. A day is done when every slide was reached and every knowledge check answered. The day's score is the share of first answers that were right. The course opens where the trainee stopped.
 - **Trainers** can look through everything; nothing of theirs is saved.
 
 ## Set up on Cloudflare
 
-1. Workers & Pages → Create → Import a repository → this one. Keep the name `ai-proficiencytrack` and the suggested settings. Every push to `main` then deploys.
-2. In the new Worker: Settings → Variables and Secrets → add the secret `PORTAL_SSO_SECRET`, with the same value as the Training Portal's.
-3. Open `/version` on the site: it says whether the secret is set and the records are connected.
+Workers & Pages → Create → Import a repository → this one. Keep the name `ai-proficiencytrack` and the suggested settings. Every push to `main` then deploys. There is no secret to add: the Portal checks each sign-in.
 
 ## Change the course
 
@@ -22,4 +20,4 @@ The 10-day AI Proficiency and Mastery course: 200 slides with worked examples, p
 
 ## How it fits the Portal
 
-The records follow `COURSE-PROGRAMS.md` in the Training-Portal repository: shared `LSH_KV`, keys under `ai:`. `worker/index.js` explains each one.
+The Academy Index card opens the Portal's `/api/launch?tool=aitrack`, and `worker/index.js` has the Portal check the ticket it is given, as the Website Management and Social Media Management tracks do. Progress is in the shared `LSH_KV`, under `aitrack:`.

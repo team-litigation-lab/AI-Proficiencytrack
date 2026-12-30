@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { chromium } from "playwright";
 import worker from "../worker/index.js";
-import { makeEnv, ticket } from "./env.mjs";
+import { makeEnv, ticket, trainee, trainer } from "./env.mjs";
 const env = makeEnv();
 const server = http.createServer(async (q, s) => {
   const chunks = []; for await (const c of q) chunks.push(c);
@@ -15,7 +15,7 @@ const base = "http://localhost:" + server.address().port, browser = await chromi
 const errors = [];
 const open = async (who, viewport) => { const c = await browser.newContext({ viewport }); await c.route(/googleapis|gstatic/, (r) => r.abort()); const p = await c.newPage(); p.on("pageerror", (e) => errors.push(e.message)); await p.goto(base + "/?ticket=" + ticket(who)); await p.waitForFunction(() => /Slide/.test(document.getElementById("count").textContent)); return p; };
 const drawn = (p) => p.waitForFunction(() => { const i = document.getElementById("slide"); return i.complete && i.naturalWidth === 1920; });
-const ana = { first: "Ana", last: "Cruz", b: "B100926" };
+const ana = trainee();
 const p = await open(ana, { width: 1366, height: 768 });
 assert.equal(await p.textContent("#who"), "Ana Cruz"); assert.ok(!p.url().includes("ticket"));
 let checks = 0; const total = await p.evaluate(() => COURSE.slides.length);
@@ -31,7 +31,7 @@ const back = await open(ana, { width: 390, height: 844 });
 assert.equal(await back.evaluate(() => location.hash), "#" + total, "opens where they stopped"); assert.match(await back.textContent("#day option"), /^✓ Day 1/);
 assert.ok(await back.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "fits a phone");
 if (process.env.SHOTS) { await back.goto(base + "/#23"); await back.reload(); await drawn(back); await back.screenshot({ path: process.env.SHOTS + "/phone.png" }); }
-const boss = await open({ r: "a", n: "Coach" }, { width: 1366, height: 768 }); assert.match(await boss.textContent("#who"), /Trainer view/);
+const boss = await open(trainer, { width: 1366, height: 768 }); assert.match(await boss.textContent("#who"), /Trainer view/);
 await boss.evaluate(() => { location.hash = "#19"; }); await boss.waitForFunction(() => location.hash === "#19");
 if (process.env.SHOTS) { const q = await boss.evaluate(() => COURSE.slides.findIndex((s) => s.answer) + 1); await boss.evaluate((q) => { location.hash = "#" + q; }, q); await drawn(boss); await boss.waitForTimeout(300); await boss.screenshot({ path: process.env.SHOTS + "/ask.png" }); await boss.keyboard.press("b"); await boss.waitForTimeout(500); await boss.screenshot({ path: process.env.SHOTS + "/answered.png" }); }
 assert.deepEqual(errors, []); await browser.close(); server.close(); console.log(`Browser test passed: ${total} slides, ${checks} knowledge checks.`);

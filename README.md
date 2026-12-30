@@ -10,11 +10,15 @@ The 10-day AI Proficiency and Mastery course: 200 slides with worked examples, p
 
 Workers & Pages → Create → Import a repository → this one. Keep the name `ai-proficiencytrack` and the suggested settings. Every push to `main` then deploys. There is no secret to add: the Portal checks each sign-in.
 
+## Design
+
+The look is the Settlement and Liens Specialist Track's: a dashboard of day cards and a lesson player that fills the window. `public/course.css` is the page, `public/deck.css` and `public/slide.css` the slides. `public/course.js` sizes each slide's words to fill it.
+
 ## Change the course
 
-- `source/slides/<id>.html` is one slide each, `source/slides.css` their look, `source/course.json` the days and the order.
-- Then run `npm ci && npm run build` (once: `npx playwright install chromium`). It draws the slides again, stops if text doesn't fit, and writes `public/slides-data.js` and `worker/course.js`. Commit what it changed.
-- `npm test` checks the sign-in, the saving and every slide in a browser.
+- `source/slides/<id>.html` is one slide each; `source/course.json` has the days, their icons and themes, and the order.
+- Then run `npm run build` and commit what it changed (`public/slides.js` and `worker/course.js`).
+- `npm ci && npm test` checks the sign-in, the saving, and that every slide fits one screen at five window sizes and on a phone (once: `npx playwright install chromium`).
 - **This repository is public.** Never add speaker notes, practice answer keys, passwords or client information. The build and the tests refuse speaker notes.
 - Product details, court figures and prices in the slides were checked on December 29, 2026. Check them again before each new group.
 

@@ -2,6 +2,8 @@
  "days": [
   {
    "title": "Foundational Literacy",
+   "icon": "🧠",
+   "theme": "What a model does, where it slips, and which tasks to give it.",
    "slides": [
     "cover",
     "fluency",
@@ -29,6 +31,8 @@
   },
   {
    "title": "Prompting That Works",
+   "icon": "✍️",
+   "theme": "Role, task, context and format, then improve on purpose.",
    "slides": [
     "m2",
     "goals2",
@@ -55,6 +59,8 @@
   },
   {
    "title": "Gemini, Claude And ChatGPT",
+   "icon": "🧰",
+   "theme": "What each assistant does best and how to choose one.",
    "slides": [
     "m3",
     "goals3",
@@ -80,6 +86,8 @@
   },
   {
    "title": "AI In Legal Support Work",
+   "icon": "⚖️",
+   "theme": "Intake, chronologies, demand support and depositions.",
    "slides": [
     "m4",
     "goals4",
@@ -105,6 +113,8 @@
   },
   {
    "title": "Trust Nothing You Have Not Checked",
+   "icon": "🔎",
+   "theme": "Catch invented facts before they leave your desk.",
    "slides": [
     "m5",
     "goals5",
@@ -128,6 +138,8 @@
   },
   {
    "title": "Scaling Output",
+   "icon": "📈",
+   "theme": "Grounded answers, prompt chains and test sets.",
    "slides": [
     "m6",
     "goals6",
@@ -150,6 +162,8 @@
   },
   {
    "title": "Architecting AI Systems",
+   "icon": "🏗️",
+   "theme": "Map the work, place the human gate, plan for failure.",
    "slides": [
     "m7",
     "goals7",
@@ -173,6 +187,8 @@
   },
   {
    "title": "Agents And Skills",
+   "icon": "🤖",
+   "theme": "Give the assistant one job, tools and limits.",
    "slides": [
     "m8",
     "goals8",
@@ -196,6 +212,8 @@
   },
   {
    "title": "Setting Up Skills And Automation",
+   "icon": "🔌",
+   "theme": "Triggers, connections, keys and a careful launch.",
    "slides": [
     "m9",
     "goals9",
@@ -220,6 +238,8 @@
   },
   {
    "title": "Responsible AI And Rollout",
+   "icon": "🛡️",
+   "theme": "Data rules, honest use, a measured pilot and the capstone.",
    "slides": [
     "m10",
     "goals10",

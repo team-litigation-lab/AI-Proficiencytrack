@@ -8,37 +8,47 @@
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=Poppins:wght@700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600;700;800&family=Merriweather:wght@700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap">
 <link rel="stylesheet" href="/course.css">
 <script src="/lsh-no-copy.js"></script>
-<script src="/slides-data.js"></script>
+<script src="/slides.js" defer></script>
 <script src="/course.js" defer></script>
 </head>
 <body>
 <header class="top">
-    <img src="/lsh-logo-dark.svg" alt="Legal Support Help" width="68" height="42">
-    <h1>AI Proficiency And Mastery</h1>
-    <span class="who" id="who"></span>
-    <a class="pill" href="https://cm-training-activity.pages.dev/programs.html">LSH Academy Index</a>
+    <img src="/lsh-logo-dark.svg" alt="Legal Support Help" width="66" height="40">
+    <nav aria-label="Course">
+        <button type="button" class="pill" id="to-home">Dashboard</button>
+        <button type="button" class="pill" id="to-map"><span class="w">📚 Open </span>Lessons</button>
+        <a class="pill" href="https://cm-training-activity.pages.dev/programs.html"><span class="w">🎓 LSH </span>Academy Index</a>
+    </nav>
 </header>
-<main class="stage" id="stage">
+<main class="home" id="home" hidden>
+    <section class="hero"><img src="/lsh-logo-dark.svg" alt="" width="122" height="75"><div><h1>AI Proficiency And Mastery Workshop</h1><p>10 days, hands-on: prompting, checking, legal support work, agents and responsible AI.</p></div></section>
+    <section class="strip">
+        <div class="resume"><b id="re-t"></b><div><span id="re-s"></span><button type="button" class="gold" id="re-go">Start →</button></div></div>
+        <div class="stats" id="stats"></div>
+    </section>
+    <section class="days" id="days" aria-label="Training days"></section>
+</main>
+<main class="player" id="player" hidden>
+    <section class="stage">
+        <header class="banner"><div><span class="chip" id="chip"></span><h1 id="title"></h1><span class="badge" id="badge"></span></div><div class="prog"><i id="prog"></i></div></header>
+        <div class="slide" id="slide"></div>
+    </section>
     <div class="bar">
-        <select id="day" aria-label="Training day"></select>
-        <div class="meter" id="meter" role="progressbar" aria-label="Slides reached today" aria-valuemin="0"><i></i></div>
-        <span class="count" id="count"></span>
-        <button type="button" class="pill" id="full">Full screen</button>
-    </div>
-    <img id="slide" alt="" width="1920" height="1080">
-    <div class="bar foot">
-        <button type="button" class="pill" id="prev">← Previous</button>
-        <div class="mid">
-            <div class="ask" id="ask" role="group" aria-label="Choose your answer" hidden><span>Your answer</span><button type="button">A</button><button type="button">B</button><button type="button">C</button><button type="button">D</button></div>
-            <p class="note" id="note" role="status"></p>
-        </div>
-        <button type="button" class="pill go" id="next">Next →</button>
+        <button type="button" class="btn" id="prev">← Previous</button>
+        <button type="button" class="btn" id="map-b">🗺 Slide Map</button>
+        <span class="dots" id="dots"></span>
+        <span class="step" id="step"></span>
+        <button type="button" class="btn" id="full" title="Full screen" aria-label="Full screen">⛶</button>
+        <p class="note" id="note" role="status"></p>
+        <span class="up" id="up"><small>Next up</small><b id="up-t"></b></span>
+        <button type="button" class="gold" id="next">Next →</button>
     </div>
 </main>
-<section class="sr" id="text" aria-live="polite"></section>
+<footer class="foot">© 2026 Legal Support Help. All Rights Reserved. <span id="who"></span></footer>
+<dialog class="map" id="map" aria-labelledby="map-t"><header><h2 id="map-t"></h2><button type="button" class="gold" id="map-x">Close</button></header><nav id="map-d" aria-label="Days"></nav><ol id="map-l"></ol></dialog>
 <noscript>This course needs JavaScript.</noscript>
 </body>
 </html>

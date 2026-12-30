@@ -2,6 +2,14 @@
   "name": "ai-proficiencytrack",
   "private": true,
   "type": "module",
-  "scripts": { "build": "node source/build.mjs", "test": "node test/worker.mjs && node test/browser.mjs" },
-  "devDependencies": { "@fontsource/inter": "^5.2.0", "@fontsource/poppins": "^5.2.0", "playwright": "^1.56.0", "sharp": "^0.34.0" }
+  "scripts": {
+    "build": "node source/build.mjs",
+    "test": "node test/worker.mjs && node test/browser.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/league-spartan": "^5.2.0",
+    "@fontsource/merriweather": "^5.2.0",
+    "@fontsource/plus-jakarta-sans": "^5.2.0",
+    "playwright": "^1.56.0"
+  }
 }

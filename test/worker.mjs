@@ -11,7 +11,7 @@ const enter = async (t, o) => { const r = await hit("/?ticket=" + t, o); return 
 
 // signed out: sent to the Portal, and nothing of the course is served
 let r = await hit("/"); assert.equal(r.status, 302); assert.equal(r.headers.get("Location"), "https://cm-training-activity.pages.dev/api/launch?tool=aitrack");
-for (const p of ["/index.html", "/slides-data.js", "/slides/cover.webp", "/slides/q1-answer.webp", "/course.js", "/nothing", "/%73lides-data.js", "//slides-data.js", "/api/me", "/api/progress"]) assert.equal((await hit(p)).status, 401, p);
+for (const p of ["/index.html", "/slides.js", "/deck.css", "/course.js", "/nothing", "/%73lides.js", "//slides.js", "/api/me", "/api/progress"]) assert.equal((await hit(p)).status, 401, p);
 r = await hit("/?in=1"); assert.equal(r.status, 401); assert.match(await r.text(), /Allow Cookies/);
 assert.equal((await hit("/lsh-logo-dark.svg")).status, 200);
 
@@ -22,8 +22,8 @@ assert.equal(a.r.status, 302); assert.equal(a.r.headers.get("Location"), "/?in=1
 assert.match(await (await enter(good)).r.text(), /Already Used/);
 r = (await enter(good, { cookie: a.cookie })).r; assert.equal(r.headers.get("Location"), "/", "Back on a used link, still signed in");
 assert.ok(![...env.store.keys()].some((k) => !k.startsWith("aitrack:") || k.includes(a.cookie.split("=")[1])), "only under aitrack:, and never the cookie itself");
-for (const p of ["/", "/slides-data.js", "/slides/cover.webp"]) assert.equal((await hit(p, { cookie: a.cookie })).status, 200, p);
-assert.equal((await hit("/slides-data.js", { cookie: "lsh_ai=" + "0".repeat(64) })).status, 401);
+for (const p of ["/", "/slides.js", "/slide.css"]) assert.equal((await hit(p, { cookie: a.cookie })).status, 200, p);
+assert.equal((await hit("/slides.js", { cookie: "lsh_ai=" + "0".repeat(64) })).status, 401);
 
 // progress: the first answer stays, slides only go up, bad input is dropped, the day is done and scored
 const size = (n) => DAYS[n - 1].to - DAYS[n - 1].from + 1, day1 = Object.keys(KEY).filter((k) => KEY[k].day === 1), wrong = KEY.q1.answer === "A" ? "B" : "A";
@@ -45,9 +45,9 @@ assert.ok(Object.keys(all).length === 10 && Object.values(all).every((d) => d.do
 const boss = await enter(ticket(trainer)), before = env.store.size;
 assert.equal((await (await hit("/api/me", { cookie: boss.cookie })).json()).role, "trainer"); assert.equal((await save({ seen: { 1: 3 } }, boss.cookie)).saved, false); assert.equal(env.store.size, before);
 
-// the course's files: every slide has its picture, and no speaker notes are in this public repository
-globalThis.window = {}; await import("../public/slides-data.js"); const { slides, days } = globalThis.window.COURSE;
+// the course's files: the answer key matches the slides, and no speaker notes are in this public repository
+globalThis.window = {}; await import("../public/slides.js"); const { slides, days } = globalThis.window.COURSE;
 assert.equal(days.length, 10); assert.equal(days[9].to, slides.length);
-for (const s of slides) { assert.ok(fs.existsSync(`public/slides/${s.id}.webp`), s.id); if (s.answer) { assert.ok(fs.existsSync(`public/slides/${s.id}-answer.webp`)); assert.equal(KEY[s.id].answer, s.key); } }
+for (const s of slides) if (s.kind === "quiz") assert.equal(KEY[s.id].answer, s.key, s.id);
 for (const f of fs.readdirSync("source/slides")) assert.doesNotMatch(fs.readFileSync("source/slides/" + f, "utf8"), /<aside|speaker notes/i, f);
 console.log("Worker test passed.");

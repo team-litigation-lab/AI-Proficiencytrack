@@ -13,11 +13,13 @@
     let me;
     try {
         const r = await fetch('/api/me', { cache: 'no-store' });
+        if (r.status === 403) { $('who').textContent = (await r.json()).error + ' Please ask your administrator if you believe this is a mistake.'; return; }
         if (r.status === 401) return location.replace('/');   // signed out: the Portal signs them in again
         if (!r.ok) throw 0; me = await r.json();
     } catch (e) { $('who').textContent = "The course couldn't load. Check your connection and refresh the page."; return; }
-    const p = me.progress, trainer = me.role === 'trainer'; let done = me.days || {}, at = 0, view = '', day = 0;   // (day: the open day, from 0; at: the slide in the player)
+    const p = me.progress, trainer = me.role === 'trainer', staff = !!me.staff; let done = me.days || {}, at = 0, view = '', day = 0;   // (day: the open day, from 0; at: the slide in the player)
     $('who').textContent = `· ${me.name}${trainer ? ' · Trainer view: your own progress is not saved' : ' · Progress saves to your account'}`;
+    if (staff) window.LSH_STAFF.apply();   // 🧑‍💼 the staff edition: the same course at their own pace, with nobody scoring a practice (staff-edition.js)
     if (window.lshNoCopy) lshNoCopy.setUser({ role: me.role, name: me.name });
 
     const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i), size = (d) => d.to - d.from + 1, quiz = (d) => range(d.checks.from, d.checks.to);
@@ -50,7 +52,7 @@
     function open(to) {
         const [, d, rest] = /^day(\d+)(?:-(.+))?$/.exec(to) || [], x = days[d - 1];
         if (view === 'lab') save();
-        if (!x) { day = -1; if (to === 'practice') return go('hub', to, hub); if (to === 'scorecard') return scorecard(); return go('home', '', () => { draw(); save(); }); }
+        if (!x) { day = -1; if (to === 'practice') return go('hub', to, hub); if (to === 'scorecard' && !(staff && trainer)) return scorecard(); return go('home', '', () => { draw(); save(); }); }
         day = d - 1;
         if (rest === 'practice') return go('lab', to, lab);
         const c = /^check(?:-(\d+))?$/.exec(rest || '');
@@ -91,7 +93,7 @@
     const mins = (i) => (slides[days[i].lab - 1].topic.match(/\d+ minutes/) || [''])[0], marked = (i) => ((me.marks || {}).scores || {})[i + 1];
     function hub() {
         $('labs').innerHTML = days.map((d, i) => {
-            const m = marked(i), s = sent(i), say = trainer ? `Out of ${d.outOf}` : m ? `Scored ${m.score} / ${d.outOf}` : s ? `Handed in ${when(s)}` : p.work[i + 1] ? 'Started' : 'Not started';
+            const m = marked(i), s = sent(i), say = trainer ? (staff ? 'Written and handed in' : `Out of ${d.outOf}`) : m ? `Scored ${m.score} / ${d.outOf}` : s ? `Handed in ${when(s)}` : p.work[i + 1] ? 'Started' : 'Not started';
             return `<article class="day${s ? ' done' : ''}"><div class="hd"><small>Day ${i + 1} · ${i === 9 ? 'Capstone' : 'Practice Lab'}</small><h2>${esc(d.practice)}</h2></div><div class="bd"><i aria-hidden="true">${d.icon}</i><p>${esc(d.title)}<br>⏱ ${mins(i)}</p></div>
                 <div class="ac one"><button type="button" data-go="day${i + 1}-practice" aria-label="Open Day ${i + 1}'s Practice Lab">${trainer || (!s && !p.work[i + 1]) ? 'Open' : s ? 'Open Again' : 'Continue'} →</button></div><p class="st">${s ? '✓ ' : ''}${say}</p></article>`;
         }).join('');
@@ -110,24 +112,27 @@
         const given = t.querySelector('.panel'), todo = [...t.querySelectorAll('.step')], tag = given.querySelector('.tag'); if (tag) tag.remove(); steps = todo.length;
         const m = marked(day), words = (((me.marks || {}).pieces || {})[`${n}|${n === 10 ? 'Capstone' : 'Practice'}: ${d.practice}`] || {}).text;
         let rubric = ''; if (n === 10) { const r = document.createElement('div'); r.innerHTML = slides[d.lab].html; const tb = r.querySelector('table'); tb.removeAttribute('class'); tb.querySelectorAll('colgroup').forEach((x) => x.remove()); rubric = `<details><summary>📐 ${esc(slides[d.lab].title)}</summary>${tb.outerHTML}<p>${r.querySelector('.callout').textContent}</p></details>`; }
-        $('lab').innerHTML = `<header class="lab-h"><div><small>${esc(s.topic)}</small><h1>${esc(s.title)}</h1></div>${m ? `<span class="badge">Score ${m.score} / ${d.outOf}</span>` : `<span class="badge">Out of ${d.outOf}</span>`}</header>
-            <div class="lab-b"><section class="given"><h2>📂 ${esc(tag ? tag.textContent : 'The Task')}</h2><div class="fill grow">${given.innerHTML}${rubric}${/fictional/i.test(s.html) ? '<p class="src">Fictional scenario. Never put client information here.</p>' : ''}</div></section>
-            <section class="todo"><h2>✍️ Your Work</h2><div>${words ? `<p class="said"><b>💬 From your trainer:</b> ${esc(words)}</p>` : ''}${todo.map((x, i) => `<label><span><i>${i + 1}</i><b>${x.querySelector('h3').innerHTML}</b> ${x.querySelector('.step-body p').innerHTML}</span><textarea data-step="${i}" maxlength="3000" rows="2" placeholder="Write or paste your answer here">${esc(w.a[i] || '')}</textarea></label>`).join('')}</div></section></div>
+        $('lab').innerHTML = `<header class="lab-h"><div><small>${esc(s.topic)}</small><h1>${esc(s.title)}</h1></div>${m ? `<span class="badge">Score ${m.score} / ${d.outOf}</span>` : `${staff ? '' : `<span class="badge">Out of ${d.outOf}</span>`}`}</header>
+            <div class="lab-b"><section class="given"><h2>📂 ${esc(tag ? tag.textContent : 'The Task')}</h2><div class="fill grow">${given.innerHTML}${rubric}${/fictional/i.test(s.html) ? '<p class="src">Fictional scenario. Never put client information here.</p>' : ''}${staff ? '<button type="button" class="btn" id="copy">📋 Copy This Text For Your AI Tool</button>' : ''}</div></section>
+            <section class="todo"><h2>✍️ Your Work</h2><div>${words ? `<p class="said"><b>💬 From your trainer:</b> ${esc(words)}</p>` : ''}${todo.map((x, i) => `<label><span><i>${i + 1}</i><b>${x.querySelector('h3').innerHTML}</b> ${x.querySelector('.step-body p').innerHTML}</span><textarea data-step="${i}" maxlength="6000" rows="2" placeholder="Write or paste your answer here">${esc(w.a[i] || '')}</textarea></label>`).join('')}${staff ? `<div class="selfcheck" id="selfcheck" hidden><h3>🔎 Now Check It Yourself</h3><ul>${window.LSH_STAFF.check(s.id).map((c) => `<li>${c}</li>`).join('')}</ul><p>Found something? Change it above: it saves by itself.</p></div>` : ''}</div></section></div>
             <div class="bar"><button type="button" class="btn" data-go="day${n}-${size(d)}">← Lesson</button><p class="note" id="lab-note" role="status"></p><button type="button" class="btn hand" id="hand">📤 Hand In</button><button type="button" class="gold" data-go="day${n}-check">Knowledge Check →</button></div>`;
         labNote(); grow();
     }
     const filled = () => { const a = (p.work[day + 1] || { a: [] }).a; return range(1, steps).filter((i) => (a[i - 1] || '').trim()).length; };
     function labNote(say, bad) {
         const note = $('lab-note'), s = sent(day), k = filled(); if (!note) return;
+        const boxes = [...$('lab').querySelectorAll('textarea')], gone = s && boxes.find((t) => !t.value.trim()), full = boxes.find((t) => t.value.length >= t.maxLength);
+        if (!say && !unsaved && !trainer && (gone || full)) { bad = true; say = gone ? `Step ${+gone.dataset.step + 1} is empty. Your last answer stays until you write a new one.` : `Step ${+full.dataset.step + 1} is full: a box holds ${full.maxLength.toLocaleString('en-US')} characters. Check that the end of your answer is there.`; }
         note.className = 'note' + (bad || unsaved ? ' bad' : s ? ' good' : '');
-        note.textContent = say || (unsaved ? 'Not saved yet. Trying again.' : trainer ? 'Trainees write here and hand it in. You read and score it on Scorecards.' : s ? `Handed in ${when(s)}. Changes save by themselves.` : `${k} of ${steps} steps written${k ? ' · saved as you write' : ''}`);
-        $('hand').hidden = !!s || trainer; $('lab').classList.toggle('sent', !!s);
+        note.textContent = say || (unsaved ? 'Not saved yet. Trying again.' : trainer ? (staff ? 'Staff write here and hand it in. Nothing you type is saved.' : 'Trainees write here and hand it in. You read and score it on Scorecards.') : s ? `Handed in ${when(s)}. Changes save by themselves.` : `${k} of ${steps} steps written${k ? ' · saved as you write' : ''}`);
+        $('hand').hidden = !!s || trainer; $('lab').classList.toggle('sent', !!s); if ($('selfcheck')) $('selfcheck').hidden = !s;
     }
     $('lab').addEventListener('input', (e) => {
         const i = e.target.dataset.step; if (i === undefined) return; const n = day + 1, w = p.work[n] = p.work[n] || { a: [] };
         w.a = range(0, steps - 1).map((k) => k === +i ? e.target.value : w.a[k] || ''); w.at = new Date().toISOString(); wrote.add(n); labNote(); soon(2500);
     });
     $('lab').addEventListener('click', async (e) => {
+        const c = e.target.closest('#copy'); if (c) { const t = [...c.parentElement.querySelectorAll('p:not(.src)')].filter((x) => !x.closest('details')).map((x) => x.innerText.trim()).join('\n\n'); try { await navigator.clipboard.writeText(t); c.textContent = '✓ Copied'; } catch (err) { c.textContent = 'This browser wouldn’t copy it. Please type it instead.'; } return; }
         if (!e.target.closest('#hand')) return;
         if (filled() < steps) { const box = [...$('lab').querySelectorAll('textarea')].find((t) => !t.value.trim()); box.focus(); return labNote(`Write an answer for step ${+box.dataset.step + 1} first`, true); }
         const n = day + 1, w = p.work[n]; w.sent = w.at = new Date().toISOString(); wrote.add(n); dirty = true; labNote('Handing it in…'); $('hand').hidden = true; await save();
@@ -147,6 +152,7 @@
             <div class="bar"><button type="button" class="btn" data-go="day${n}-practice">← Practice Lab</button>${all && now < 100 ? '<button type="button" class="btn hand" id="again">↻ Take It Again</button>' : ''}<p class="note${unsaved ? ' bad' : (done[n] || {}).done ? ' good' : ''}" role="status">${unsaved ? 'Not saved yet. Trying again.' : (done[n] || {}).done ? `Day ${n} is finished` : all && ok && !trainer ? `Still to do today: ${[!read(day) && 'the lesson', !sent(day) && 'the Practice Lab'].filter(Boolean).join(' and ') || 'nothing'}` : ''}</p>
             ${all ? `${last ? '<button type="button" class="btn" id="card">My Scorecard</button>' : ''}<button type="button" class="gold" data-go="">Back To The Day Cards →</button>` : ''}</div>`;   // (never on into the next day: a day is started from its card)
         grow();
+        if ($('card') && staff && trainer) $('card').remove();
         if ($('card')) { $('card').textContent = trainer ? 'Scorecards' : 'My Scorecard'; $('card').onclick = scorecard; }
         if ($('again')) $('again').onclick = () => { p.runs[n] = (p.runs[n] || 0) + 1; qs.forEach((q) => { delete p.answers[slides[q - 1].id]; }); dirty = true; save(); open(`day${n}-check-1`); };
     }
@@ -249,7 +255,7 @@
     });
     root.addEventListener('click', (e) => { const o = e.target.closest('.opt'); if (o) answer(o.dataset.letter); });
     root.addEventListener('keydown', (e) => { const o = e.target.closest('.opt'); if (o && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); answer(o.dataset.letter); } });
-    $('score-t').textContent = trainer ? 'Scorecards' : 'My Scorecard'; $('to-score').onclick = scorecard; LSHCourseScores.setup(trainer); LSHCourseScores.marks = (m) => { me.marks = m; };   // (the newest scores, for the Practice Lab pages too)
+    $('score-t').textContent = trainer ? 'Scorecards' : 'My Scorecard'; $('to-score').onclick = scorecard; LSHCourseScores.setup(trainer, staff); LSHCourseScores.marks = (m) => { me.marks = m; };   // (the newest scores, for the Practice Lab pages too)
     // a trainer reads what a trainee handed in
     LSHCourseScores.read = (name, n, w) => {
         const d = days[n - 1], t = document.createElement('div'); t.innerHTML = slides[d.lab - 1].html;
@@ -267,6 +273,7 @@
         else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); if (at > a) prev(); }
         else if (/^[a-d]$/i.test(e.key)) answer(e.key.toUpperCase());
     });
+    if (staff && trainer) $('to-score').hidden = true;   // (nobody's scores are here: the Portal's Staff CLE completion report has them)
     window.addEventListener('popstate', () => open(location.hash.slice(1)));
     open(location.hash.slice(1));
 })();

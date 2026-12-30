@@ -13,10 +13,15 @@
  *                         work = {day: {a: [an answer to each step], at, sent}} (the Practice Lab),
  *                         days = {n: {seen, slides, done, doneAt, sent, score}}: done = the lesson read, the practice handed in, the knowledge check passed (80)
  *   marks:<account>       what trainers gave them: {scores: {day: {score, by, at}}, pieces: {"day|piece": {text, at}}}
+ *
+ * 🧑‍💼 The staff edition (a ticket for "STAFF AI PROFICIENCY TRAINING") is the same course, self-paced: nobody scores a practice, and its records
+ * are its own (staff.js, under "aistaff:").
  */
+import { staffSignIn, staffWork, staffSave, isBlocked } from "./staff.js";
 import { DAYS, KEY } from "./course.js";
 
 const PORTAL = "https://cm-training-activity.pages.dev", TOOL = "aitrack", PREFIX = "aitrack:";
+const STAFF_TOPIC = "STAFF AI PROFICIENCY TRAINING", STAFF = "aistaff:";
 const COOKIE = "lsh_ai", HOURS = 8, KEEP = 365 * 86400;
 const OPEN = new Set(["/lsh-logo-dark.svg", "/favicon.png"]);
 const HEAD = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex", "Content-Security-Policy": "frame-ancestors 'none'" };
@@ -35,7 +40,7 @@ const put = (env, k, v, ttl) => env.LSH_KV.put(PREFIX + k, JSON.stringify(v), { 
 const checksOf = (n) => Object.keys(KEY).filter((id) => KEY[id].day === n);
 const scoreOf = (n, answers) => { const c = checksOf(n); return c.every((id) => answers[id]) ? Math.round(100 * c.filter((id) => answers[id] === KEY[id].answer).length / c.length) : null; };
 const PASS = 80, STAMP = /^\d{4}-\d\d-\d\dT[\d:.]{8,12}Z$/;
-const workOf = (p, n) => { const w = isObj(p.work) ? p.work[n] : null; if (!isObj(w) || !Array.isArray(w.a) || !STAMP.test(w.at || "")) return null; const a = w.a.slice(0, 6).map((t) => String(t == null ? "" : t).slice(0, 3000)); return { a, at: w.at, ...(STAMP.test(w.sent || "") && a.every((t) => t.trim()) ? { sent: w.sent } : {}) }; };
+const workOf = (p, n) => { const w = isObj(p.work) ? p.work[n] : null; if (!isObj(w) || !Array.isArray(w.a) || !STAMP.test(w.at || "")) return null; const a = w.a.slice(0, 6).map((t) => String(t == null ? "" : t).slice(0, 6000)); return { a, at: w.at, ...(STAMP.test(w.sent || "") && a.every((t) => t.trim()) ? { sent: w.sent } : {}) }; };
 export function mergeProgress(old, inc) {
   old = isObj(old) ? old : {}; inc = isObj(inc) ? inc : {};
   const out = { slide: DAYS.some((d) => inc.slide >= d.from && inc.slide <= d.to) ? Math.floor(inc.slide) : DAYS.some((d) => old.slide >= d.from && old.slide <= d.to) ? old.slide : 1, seen: {}, answers: {}, runs: {}, best: {}, work: {} };
@@ -46,8 +51,8 @@ export function mergeProgress(old, inc) {
     const from = rb > ra ? [b] : rb < ra ? [a] : [a, b]; if (Math.max(ra, rb) > 0) out.runs[n] = Math.max(ra, rb);
     for (const src of from) for (const id of checksOf(n)) if (!out.answers[id] && /^[A-D]$/.test(src[id] || "")) out.answers[id] = src[id];
     const tries = [isObj(old.best) && Number.isFinite(old.best[n]) ? old.best[n] : null, scoreOf(n, a), scoreOf(n, out.answers)].filter((x) => x !== null);
-    // the Practice Lab: the newest writing stays, and once handed in it stays handed in
-    const w = [workOf(old, n), workOf(inc, n)].filter(Boolean).sort((x, y) => (x.at < y.at ? 1 : -1)); if (w.length) { const sent = w.map((x) => x.sent).filter(Boolean).sort()[0]; out.work[n] = { a: w[0].a, at: w[0].at, ...(sent ? { sent } : {}) }; }
+    // the Practice Lab: the newest writing stays, and once handed in it stays handed in (a step emptied later keeps its last answer)
+    const w = [workOf(old, n), workOf(inc, n)].filter(Boolean).sort((x, y) => (x.at < y.at ? 1 : -1)); if (w.length) { const sent = w.map((x) => x.sent).filter(Boolean).sort()[0]; out.work[n] = { a: sent && w[1] ? w[0].a.map((t, k) => (t.trim() ? t : w[1].a[k] || "")) : w[0].a, at: w[0].at, ...(sent ? { sent } : {}) }; }
     if (tries.length) out.best[n] = Math.max(...tries);
   });
   return out;
@@ -100,16 +105,24 @@ async function signIn(env, ticket) {
     who = await r.json(); if (!r.ok) who.ok = false;
   } catch (e) { return page(502, "Couldn't Reach The Portal", "Your sign-in couldn't be checked. " + AGAIN); }
   // only a ticket the Portal made for this course, for a person with an account
-  if (!isObj(who) || who.ok !== true || who.p !== TOOL || who.system || (!who.admin && !who.u)) return page(401, "This Link Has Expired", AGAIN);
+  const staff = isObj(who) && who.p === STAFF_TOPIC;
+  if (!isObj(who) || who.ok !== true || (who.p !== TOOL && !staff) || who.system || (!who.admin && !who.u)) return page(401, "This Link Has Expired", AGAIN);
   const used = "used:" + await sha(ticket);
   if (await get(env, used)) return page(401, "This Link Was Already Used", AGAIN);
   await put(env, used, 1, 900);
   const me = who.admin ? { role: "trainer", name: String(who.name || "Trainer") } : { role: "trainee", id: String(who.u), name: String(who.full || `${who.first} ${who.last}`), batch: String(who.batch || "") };
+  if (staff) {
+    me.staff = true;
+    if (me.id) { const mine = await staffSignIn(env.LSH_KV, STAFF, who); if (!mine) return page(403, "Access Revoked", "Your access to this course has been closed. Please ask your administrator if you believe this is a mistake."); Object.assign(me, mine); }
+  }
   // on the Scorecards from their first visit, under the name and batch they have on the Portal now
-  if (me.id) { const rec = (await get(env, "progress:" + me.id)) || {}; if (rec.name !== me.name || rec.batch !== me.batch) await put(env, "progress:" + me.id, { ...rec, name: me.name, batch: me.batch, updatedAt: rec.updatedAt || new Date().toISOString() }, KEEP); }
+  if (me.id && !staff) { const rec = (await get(env, "progress:" + me.id)) || {}; if (rec.name !== me.name || rec.batch !== me.batch) await put(env, "progress:" + me.id, { ...rec, name: me.name, batch: me.batch, updatedAt: rec.updatedAt || new Date().toISOString() }, KEEP); }
   const id = hex(crypto.getRandomValues(new Uint8Array(32)));
   await put(env, "sess:" + await sha(id), me, HOURS * 3600);
-  return new Response(null, { status: 302, headers: { ...HEAD, "Cache-Control": "no-store", Location: "/?in=1", "Set-Cookie": `${COOKIE}=${id}; Path=/; Max-Age=${HOURS * 3600}; HttpOnly; Secure; SameSite=Lax` } });
+  // (lsh_edition: which edition this browser opened last, so a session that ends signs in to the same one again)
+  const headers = new Headers({ ...HEAD, "Cache-Control": "no-store", Location: "/?in=1", "Set-Cookie": `${COOKIE}=${id}; Path=/; Max-Age=${HOURS * 3600}; HttpOnly; Secure; SameSite=Lax` });
+  headers.append("Set-Cookie", `lsh_edition=${staff ? "staff" : ""}; Path=/; Max-Age=${staff ? 180 * 86400 : 0}; HttpOnly; Secure; SameSite=Lax`);
+  return new Response(null, { status: 302, headers });
 }
 
 export default {
@@ -129,9 +142,20 @@ export default {
         if (path !== "/") return new Response("Please open this course from the LSH Training Portal.", { status: 401, headers: { ...HEAD, "Cache-Control": "no-store" } });
         // (?in=1: just signed in, but the browser kept no cookie: say so instead of going round in circles)
         if (url.searchParams.has("in")) return page(401, "Please Allow Cookies", "This course needs cookies to keep you signed in. Allow them for this site, then open it again from the LSH Academy Index.");
-        return new Response(null, { status: 302, headers: { ...HEAD, "Cache-Control": "no-store", Location: `${PORTAL}/api/launch?tool=${TOOL}` } });
+        return new Response(null, { status: 302, headers: { ...HEAD, "Cache-Control": "no-store", Location: `${PORTAL}/api/launch?${/(?:^|;\s*)lsh_edition=staff(?:;|$)/.test(request.headers.get("Cookie") || "") ? "program=" + encodeURIComponent(STAFF_TOPIC) : "tool=" + TOOL}` } });
       }
       const trainee = me.role === "trainee";
+      if (me.staff && path.startsWith("/api/")) {   // 🧑‍💼 their own record only; an admin looks round and nothing is kept
+        if (trainee && await isBlocked(env.LSH_KV, STAFF, me.id)) return json({ error: "Your access to this course has been closed.", code: "access-offboarded" }, 403);
+        const rec = trainee ? await staffWork(env.LSH_KV, STAFF, me.id) : null;
+        if (path === "/api/me") { const progress = mergeProgress(rec, {}); return json({ role: me.role, name: me.name, staff: true, progress, days: dayProgress(progress), ...(trainee ? { id: me.id, batch: me.batch, marks: mergeMarks(null, {}) } : {}) }); }
+        if (path !== "/api/progress") return json({ error: "Not found" }, 404);
+        if (request.method !== "POST") return json({ error: "POST only" }, 405);
+        const origin = request.headers.get("Origin"); if (origin && origin !== url.origin) return json({ error: "Not allowed" }, 403);
+        const text = await request.text(), inc = text.length < 200000 ? parse(text) : null; if (!isObj(inc)) return json({ error: "Bad request" }, 400);
+        const p = mergeProgress(rec, inc), days = trainee ? await staffSave(env.LSH_KV, STAFF, me, p, dayProgress(p)) : dayProgress(p);
+        return json({ ok: true, saved: trainee, days, answers: p.answers });
+      }
       if (path === "/api/me") {
         const rec = trainee ? await get(env, "progress:" + me.id) : null, progress = mergeProgress(rec, {});
         return json({ role: me.role, name: me.name, progress, days: dayProgress(progress, rec && rec.days), ...(trainee ? { id: me.id, batch: me.batch, marks: mergeMarks(await get(env, "marks:" + me.id), {}) } : {}) });

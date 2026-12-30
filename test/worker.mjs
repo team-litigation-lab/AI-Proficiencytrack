@@ -52,7 +52,9 @@ const T = (s) => `2026-12-30T10:00:0${s}.000Z`;
 r = await save({ work: { 1: { a: ["one", ""], at: T(1), sent: T(1) }, 77: { a: ["x"], at: T(1) }, 2: { a: "no", at: T(1) } } }); assert.equal(r.days[1].sent, undefined, "an empty step isn't handed in"); assert.equal(r.days[1].done, false);
 r = await save({ work: { 1: { a: ["one", "two"], at: T(3), sent: T(3) } } }); assert.equal(r.days[1].sent, T(3)); assert.equal(r.days[1].done, true); assert.ok(r.days[1].doneAt);
 r = await save({ work: { 1: { a: ["old"], at: T(2) } } }); assert.equal(r.days[1].done, true); r = await save({ work: { 1: { a: ["one", "two, better"], at: T(5) } } }); assert.equal(r.days[1].sent, T(3));
-let kept = (await (await hit("/api/me", { cookie: a.cookie })).json()).progress.work; assert.deepEqual(kept, { 1: { a: ["one", "two, better"], at: T(5), sent: T(3) } });
+for (const t of [T(6), T(7)]) { r = await save({ work: { 1: { a: ["one", " "], at: t } } }); assert.equal(r.days[1].sent, T(3), "emptied after it was handed in: still handed in"); }
+r = await save({ work: { 1: { a: ["one", "two, better"], at: T(8) } } });
+let kept = (await (await hit("/api/me", { cookie: a.cookie })).json()).progress.work; assert.deepEqual(kept, { 1: { a: ["one", "two, better"], at: T(8), sent: T(3) } });
 
 // the Scorecards: trainers see everyone and give marks; a trainee sees their own only
 const coach = await enter(ticket(trainer)), mark = (body, cookie = coach.cookie, origin) => hit("/api/marks", { cookie, body, origin });
@@ -75,4 +77,18 @@ globalThis.window = {}; await import("../public/slides.js"); const { slides, day
 assert.equal(days.length, 10); days.forEach((d, i) => { assert.equal(d.from, i ? days[i - 1].checks.to + 1 : 1); assert.equal(slides[d.from - 1].id, `m${i + 1}`, "a day opens on its own title"); for (const s of slides.slice(d.from - 1, d.checks.to)) { const n = /^(?:Day|Practice) (\d+)/.exec(s.topic); if (n) assert.equal(+n[1], i + 1, s.id + " is in its own day"); } }); assert.equal(days[9].checks.to, slides.length);
 for (const s of slides) if (s.kind === "quiz") assert.equal(KEY[s.id].answer, s.key, s.id);
 for (const f of fs.readdirSync("source/slides")) assert.doesNotMatch(fs.readFileSync("source/slides/" + f, "utf8"), /<aside|speaker notes/i, f);
+// 🧑‍💼 the staff edition: its own records, done with no trainer's score, and no words that need one
+const staffOf = (o = {}) => ticket(trainee({ p: "STAFF AI PROFICIENCY TRAINING", u: "21", first: "Bo", last: "Tan", full: "Bo Tan", batch: "B01012026", ...o })), bo = await enter(staffOf()), KEYS = Object.fromEntries(Object.entries(KEY).map(([k, v]) => [k, v.answer]));
+const STAFF_REC = "aistaff:trainee:bo-tan--b010126", staffRec = () => JSON.parse(env.store.get(STAFF_REC));
+assert.equal(bo.r.status, 302); assert.equal((await (await hit("/api/me", { cookie: bo.cookie })).json()).staff, true); assert.ok(!env.store.has("aitrack:progress:21"));
+await save({ seen: { 1: 999 }, answers: KEYS }, bo.cookie); assert.equal(staffRec().dayProgress[1].done, false, "not handed in yet"); await save({ work: { 1: { a: ["a", "b", "c"], at: T(1), sent: T(1) } } }, bo.cookie);
+assert.equal(staffRec().dayProgress[1].done, true); assert.equal(staffRec().dayProgress[1].score, 100); assert.ok(staffRec().dayProgress[1].doneAt);
+for (const p of ["/api/trainees", "/api/marks"]) assert.equal((await hit(p, { cookie: bo.cookie })).status, 404);
+const look = await enter(ticket({ ...trainer, p: "STAFF AI PROFICIENCY TRAINING" })); assert.equal((await save({ seen: { 1: 9 } }, look.cookie)).saved, false);
+assert.match((await hit("/", { cookie: "lsh_edition=staff" })).headers.get("Location"), /program=STAFF%20AI/);
+env.store.set("aistaff:access:blocked", JSON.stringify({ ids: { "bo-tan--b010126": {} } })); assert.equal((await hit("/api/me", { cookie: bo.cookie })).status, 403); assert.equal((await enter(staffOf())).r.status, 403);
+{ const w = {}, words = fs.readFileSync("public/staff-edition.js", "utf8").replace(/^\/\*[\s\S]*?\*\//, ""); new Function("window", fs.readFileSync("public/slides.js", "utf8"))(w);
+  const swaps = new Function(words.match(/const SWAP = .*;/)[0] + "return SWAP;")(), own = [...words.matchAll(/^        (\w+): \{/gm)].map((m) => m[1]), NEEDS = /trainer|trainee|\bpairs?\b|to present/i;
+  assert.deepEqual(w.COURSE.slides.filter((s) => !own.includes(s.id) && NEEDS.test(swaps.reduce((h, [x, y]) => h.split(x).join(y), s.html).replace(/<[^>]+>/g, " "))).map((s) => s.id), [], "a slide staff see needs a trainer or a partner"); assert.ok(!NEEDS.test(words.slice(words.indexOf("const TEXT")))); }
+
 console.log("Worker test passed.");

@@ -11,6 +11,7 @@
     const DIMS = [{ id: 'ai', icon: '🧠', label: 'AI Foundations & Tool Choice' }, { id: 'pr', icon: '✍️', label: 'Prompting & Workflow Design' }, { id: 'ck', icon: '🔎', label: 'Checking & Legal Accuracy' }, { id: 'sf', icon: '🛡️', label: 'Responsible & Safe Use' }];
     const FEEDS = [['ai'], ['pr'], ['ai'], ['ck'], ['ck'], ['pr', 'ck'], ['pr'], ['pr', 'sf'], ['pr', 'sf'], ['sf']];
 
+    let staff = false;   // 🧑‍💼 the staff edition: a practice counts when it is handed in; nobody scores it
     function compute(rec, extra) {
         const p = extra['progress:' + rec.id] || {}, m = extra['marks:' + rec.id] || {}, seen = p.seen || {}, ans = p.answers || {}, best = p.best || {}, marks = m.scores || {};
         const out = days.map((d, i) => {
@@ -22,17 +23,18 @@
                 { name: `${n === 10 ? 'Capstone' : 'Practice'}: ${d.practice}`, sub: `Out of ${d.outOf}, scored by a trainer`, score: mark && fin(mark.score) ? Math.round(100 * mark.score / d.outOf) : null, work, dims: FEEDS[i],
                     why: mark ? [`${mark.score} of ${d.outOf} points${mark.by ? `, from ${mark.by}` : ''}${mark.at ? `, ${when(mark.at)}` : ''}.`] : [sent ? `Handed in ${when(sent)}. Waiting for a trainer’s score, so it isn’t in the day’s score yet.` : work ? 'Started, not handed in yet.' : 'Not handed in yet, so it isn’t in the day’s score.'], great: [], wrong: [], better: [] }
             ];
-            const scored = pieces.filter((x) => fin(x.score)), low = scored.filter((x) => x.score < PASS), missing = pieces.filter((x) => !fin(x.score)), reached = Math.min(size(d), seen[n] || 0), read = reached >= size(d);
+            const lab = pieces[1]; if (staff) pieces.pop();   // (said beside the slides instead: it has no score to show)
+            const scored = pieces.filter((x) => fin(x.score)), low = scored.filter((x) => x.score < PASS), missing = pieces.filter((x) => !fin(x.score)).concat(staff && !sent ? [lab] : []), reached = Math.min(size(d), seen[n] || 0), read = reached >= size(d);
             const score = scored.length ? Math.round(scored.reduce((t, x) => t + x.score, 0) / scored.length) : null, short = (x) => x.name.replace(/:.*/, '').toLowerCase();
             const result = low.length ? 'Needs work' : read && !missing.length ? 'Passed' : reached || scored.length || given.length || work ? 'In progress' : 'Not started';
             const todo = [missing.length ? `Still to do: ${missing.map((x) => short(x) + (x === pieces[1] && sent ? ' (handed in, waiting for a trainer)' : '')).join(' and ')}.` : '', read ? '' : 'Finish the day’s slides.'].filter(Boolean).join(' ');
             const remark = result === 'Passed' ? (score >= 95 ? 'Excellent: every piece well above the pass mark.' : 'Passed: every graded piece is at the pass mark or above.')
                 : result === 'Needs work' ? `Below ${PASS}: ${low.map((x) => `${short(x)} (${x.score})`).join(' and ')}. Go back over the feedback and try again.` : result === 'In progress' ? todo : '';
-            return { n, score, result, remark, progress: `📚 Slides ${reached} / ${size(d)}`, pieces };
+            return { n, score, result, remark, progress: `📚 Slides ${reached} / ${size(d)}${staff ? ` · 🧪 Practice ${sent ? `handed in ${when(sent)}` : work ? 'started' : 'not started'}` : ''}`, pieces };
         });
         const got = out.filter((d) => fin(d.score));
         return { days: out, overall: got.length ? Math.round(got.reduce((t, d) => t + d.score, 0) / got.length) : null,
-            result: out.every((d) => d.result === 'Passed') ? 'Ready for certification' : out.some((d) => d.result === 'Needs work') ? 'Needs work' : out.some((d) => d.result !== 'Not started') ? 'In progress' : 'Not started' };
+            result: out.every((d) => d.result === 'Passed') ? (staff ? 'Completed' : 'Ready for certification') : out.some((d) => d.result === 'Needs work') ? 'Needs work' : out.some((d) => d.result !== 'Not started') ? 'In progress' : 'Not started' };
     }
 
     let box = null, trainer = false, all = {}, busy = false;
@@ -54,19 +56,19 @@
         if (box.contains(document.activeElement) && document.activeElement.closest('.marks')) return;   // (a trainer typing a score isn't interrupted)
         const top = box.scrollTop, html = (trainer ? LSHScorecard.adminHtml() : LSHScorecard.mineHtml())
             .replace("the day's score, every activity of the day (one not done counts as 0)", "the day's score, the average of its graded pieces (a piece not graded yet is left out, not counted as 0)").replace('Overall = the average of the days;', 'Overall = the average of the days that have a score;');
-        box.innerHTML = html; const card = trainer && box.querySelector('.lsc-card'); if (card) card.insertAdjacentHTML('beforebegin', marksHtml(card.id.slice(9)));
+        box.innerHTML = staff ? html.replace(/<span>🧩 [^<]*<\/span>/g, '').replace(/<span>1 trainee<\/span>|1 trainee/, '').replace(/>Trainee</g, '>Name<').replace(/the trainee's card/g, 'the card below') : html; const card = trainer && box.querySelector('.lsc-card'); if (card) card.insertAdjacentHTML('beforebegin', marksHtml(card.id.slice(9)));
         box.scrollTop = top;
     }
     LSHScorecard.setup({
         course: 'AI Proficiency Training', pass: PASS, dims: DIMS, compute, days: () => days.map((d, i) => ({ n: i + 1, title: d.title })), keys: (id) => ['progress:' + id, 'marks:' + id], redraw: draw,
-        list: async (prefix) => { if (prefix !== 'trainee:') return []; all = Object.fromEntries((await read('/api/trainees')).trainees.map((t) => [t.id, t])); return Object.keys(all).map((id) => prefix + id); },
+        list: async (prefix) => { if (prefix !== 'trainee:' || (staff && !trainer)) return []; all = Object.fromEntries((await read('/api/trainees')).trainees.map((t) => [t.id, t])); return Object.keys(all).map((id) => prefix + id); },
         getMany: async (keys) => keys.map(part),
         me: async () => { const t = await read('/api/me'); window.LSHCourseScores.marks(t.marks); all = { [t.id]: t }; return { rec: rec(t), extra: { ['progress:' + t.id]: t.progress, ['marks:' + t.id]: t.marks, ['scfb:' + t.id]: { pieces: t.marks.pieces } } }; },
         set: (key, fb) => send({ id: key.slice(5), pieces: fb.pieces })
     });
     window.LSHCourseScores = {
         compute,
-        setup(isTrainer) { trainer = isTrainer; },
+        setup(isTrainer, isStaff) { trainer = isTrainer; staff = !!isStaff; },
         open(el) {
             if (!box) {
                 box = el;

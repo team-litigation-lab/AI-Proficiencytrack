@@ -80,9 +80,10 @@ for (const [i, d] of spans.entries()) {
     await p.click("#next");
   }
   await page(`#day${n}-check`); await p.waitForSelector(".kc-done"); assert.match(await p.textContent(".kc-score"), first ? /67%.*Not passed yet/ : /100%.*Passed/);
-  if (first) { await shot(p, "result"); await oneScreen(p, "result"); }
+  if (first) { await shot(p, "result"); await oneScreen(p, "result"); await p.setViewportSize({ width: 1898, height: 901 }); await p.waitForTimeout(150); await shot(p, "result-big"); await p.setViewportSize({ width: 1366, height: 768 }); }
   if (n === 2) { await p.goBack(); assert.equal(await p.evaluate(() => location.hash), "#day2-practice", "Back goes back one page"); await p.goForward(); await page("#day2-check"); }
-  if (n < 10) assert.equal(await p.locator(`#check [data-go="day${n + 1}-1"]`).count(), 1); await p.locator("#check .bar").getByText("Dashboard").click(); assert.ok(await p.isVisible("#home"));
+  assert.ok(await p.evaluate(() => { const k = document.querySelector(".kc"), w = Math.min(...[...k.querySelectorAll("li p")].map((e) => parseFloat(getComputedStyle(e).fontSize))); return k.scrollHeight <= k.clientHeight + 1 && w >= 15; }), "the result fits, in big words"); if (n === 10) await shot(p, "result10");
+  assert.equal(await p.locator(`#check [data-go^="day${n + 1}"]`).count(), 0, "a day never leads into the next one"); await p.click("#check .bar .gold"); assert.ok(await p.isVisible("#home"));
 }
 assert.equal(checks, 33);
 await p.waitForFunction(() => document.querySelectorAll("#days .day.done").length === 9, null, { timeout: 9000 }); await shot(p, "finished"); await oneScreen(p, "finished"); await p.click("#to-hub"); assert.equal(await p.locator("#labs .st", { hasText: "Handed in" }).count(), 10); await p.click("#to-home");

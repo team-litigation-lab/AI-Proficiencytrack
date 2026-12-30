@@ -31,21 +31,28 @@ assert.equal(day1.length, 3);
 const save = async (body, cookie = a.cookie) => (await hit("/api/progress", { cookie, body })).json();
 r = await save({ slide: 5, seen: { 1: size(1) }, answers: { q1: wrong, zz: "A", q3: "Z" } }); assert.deepEqual(r.answers, { q1: wrong }); assert.equal(r.days[1].done, false);
 r = await save({ slide: 9999, seen: { 1: 1, 2: 999, 77: 5 }, answers: Object.fromEntries(day1.map((k) => [k, KEY[k].answer])) });
-assert.equal(r.answers.q1, wrong); assert.equal(r.days[1].done, true); assert.equal(r.days[1].score, 67); assert.equal(r.days[2].seen, size(2)); assert.equal(r.days[2].done, false); assert.equal(r.days[77], undefined);
+assert.equal(r.answers.q1, wrong); assert.equal(r.days[1].done, false, "67 does not pass, and nothing is handed in"); assert.equal(r.days[1].score, 67); assert.equal(r.days[2].seen, size(2)); assert.equal(r.days[2].done, false); assert.equal(r.days[77], undefined);
 const back = await enter(ticket(trainee({ full: "Ana M. Cruz", batch: "B1" }))), me = await (await hit("/api/me", { cookie: back.cookie })).json();
-assert.equal(me.name, "Ana M. Cruz"); assert.equal(me.progress.slide, 5); assert.equal(me.days[1].score, 67, "kept by account, whatever the name"); assert.equal(me.days[1].doneAt, r.days[1].doneAt);
+assert.equal(me.name, "Ana M. Cruz"); assert.equal(me.progress.slide, 5); assert.equal(me.days[1].score, 67, "kept by account, whatever the name"); 
 const ben = await enter(ticket(trainee({ u: "8", full: "Ben Cruz" }))); assert.deepEqual((await (await hit("/api/me", { cookie: ben.cookie })).json()).days, {}, "only their own");
 for (const b of ["null", "[]", "{", "x".repeat(300000)]) assert.equal((await hit("/api/progress", { cookie: a.cookie, body: b })).status, 400);
 assert.equal((await hit("/api/progress", { cookie: a.cookie, body: {}, origin: "https://evil.example" })).status, 403);
-assert.deepEqual(mergeProgress(null, null), { slide: 1, seen: {}, answers: {}, runs: {}, best: {} }); assert.deepEqual(dayProgress(mergeProgress({}, {})), {});
-const all = dayProgress(mergeProgress({}, { seen: Object.fromEntries(DAYS.map((d, i) => [i + 1, 999])), answers: Object.fromEntries(Object.entries(KEY).map(([k, v]) => [k, v.answer])) }));
+assert.deepEqual(mergeProgress(null, null), { slide: 1, seen: {}, answers: {}, runs: {}, best: {}, work: {} }); assert.deepEqual(dayProgress(mergeProgress({}, {})), {});
+const all = dayProgress(mergeProgress({}, { seen: Object.fromEntries(DAYS.map((d, i) => [i + 1, 999])), answers: Object.fromEntries(Object.entries(KEY).map(([k, v]) => [k, v.answer])), work: Object.fromEntries(DAYS.map((d, i) => [i + 1, { a: ["done"], at: "2026-12-30T10:00:00.000Z", sent: "2026-12-30T10:00:00.000Z" }])) }));
 assert.ok(Object.keys(all).length === 10 && Object.values(all).every((d) => d.done && d.score === 100), "every day can be finished");
 
 // the checks again: a new try starts clean, and the best finished try is the score
-r = await save({ runs: { 1: 1 }, answers: {} }); assert.equal(r.answers.q1, undefined); assert.equal(r.days[1].score, 67); assert.equal(r.days[1].done, true, "still done while trying again");
+r = await save({ runs: { 1: 1 }, answers: {} }); assert.equal(r.answers.q1, undefined); assert.equal(r.days[1].score, 67);
 r = await save({ runs: { 1: 0 }, answers: { q1: wrong } }); assert.equal(r.answers.q1, undefined, "an old window can't bring the first try back");
 r = await save({ runs: { 1: 1 }, answers: Object.fromEntries(day1.map((k) => [k, KEY[k].answer])) }); assert.equal(r.days[1].score, 100);
 r = await save({ runs: { 1: 2 }, answers: Object.fromEntries(day1.map((k) => [k, KEY[k].answer === "A" ? "B" : "A"])) }); assert.equal(r.days[1].score, 100, "a worse try doesn't lower it");
+
+// the Practice Lab: written, handed in, and only then is the day done; an older window can't undo it
+const T = (s) => `2026-12-30T10:00:0${s}.000Z`;
+r = await save({ work: { 1: { a: ["one", ""], at: T(1), sent: T(1) }, 77: { a: ["x"], at: T(1) }, 2: { a: "no", at: T(1) } } }); assert.equal(r.days[1].sent, undefined, "an empty step isn't handed in"); assert.equal(r.days[1].done, false);
+r = await save({ work: { 1: { a: ["one", "two"], at: T(3), sent: T(3) } } }); assert.equal(r.days[1].sent, T(3)); assert.equal(r.days[1].done, true); assert.ok(r.days[1].doneAt);
+r = await save({ work: { 1: { a: ["old"], at: T(2) } } }); assert.equal(r.days[1].done, true); r = await save({ work: { 1: { a: ["one", "two, better"], at: T(5) } } }); assert.equal(r.days[1].sent, T(3));
+let kept = (await (await hit("/api/me", { cookie: a.cookie })).json()).progress.work; assert.deepEqual(kept, { 1: { a: ["one", "two, better"], at: T(5), sent: T(3) } });
 
 // the Scorecards: trainers see everyone and give marks; a trainee sees their own only
 const coach = await enter(ticket(trainer)), mark = (body, cookie = coach.cookie, origin) => hit("/api/marks", { cookie, body, origin });
@@ -65,7 +72,7 @@ assert.equal((await (await hit("/api/me", { cookie: boss.cookie })).json()).role
 
 // the course's files: the answer key matches the slides, and no speaker notes are in this public repository
 globalThis.window = {}; await import("../public/slides.js"); const { slides, days } = globalThis.window.COURSE;
-assert.equal(days.length, 10); days.forEach((d, i) => { assert.equal(d.from, i ? days[i - 1].to + 1 : 1); assert.equal(slides[d.from - 1].id, `m${i + 1}`, "a day opens on its own title"); for (const s of slides.slice(d.from - 1, d.to)) { const n = /^(?:Day|Practice) (\d+)/.exec(s.topic); if (n) assert.equal(+n[1], i + 1, s.id + " is in its own day"); } }); assert.equal(days[9].to, slides.length);
+assert.equal(days.length, 10); days.forEach((d, i) => { assert.equal(d.from, i ? days[i - 1].checks.to + 1 : 1); assert.equal(slides[d.from - 1].id, `m${i + 1}`, "a day opens on its own title"); for (const s of slides.slice(d.from - 1, d.checks.to)) { const n = /^(?:Day|Practice) (\d+)/.exec(s.topic); if (n) assert.equal(+n[1], i + 1, s.id + " is in its own day"); } }); assert.equal(days[9].checks.to, slides.length);
 for (const s of slides) if (s.kind === "quiz") assert.equal(KEY[s.id].answer, s.key, s.id);
 for (const f of fs.readdirSync("source/slides")) assert.doesNotMatch(fs.readFileSync("source/slides/" + f, "utf8"), /<aside|speaker notes/i, f);
 console.log("Worker test passed.");

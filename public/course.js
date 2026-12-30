@@ -1,66 +1,152 @@
-/* The course page: the dashboard of day cards, and the lesson player. The slides come from slides.js (window.COURSE) and sit in a shadow
-   root with deck.css + slide.css, so their styles and the page's never mix. A slide is as wide as the stage, and its words grow or
-   shrink until they fill it: nothing scrolls on a computer. Progress is kept on the server (/api/progress); a trainer looks round
-   without anything being saved. Each day is its own set of slides: #day3-5 is Day 3's fifth slide; no day is the dashboard. */
+/* The course page. A day is three pages, one linked to the next, as in the Settlement and Liens Specialist Track:
+     #day3 or #day3-5     the lesson: Day 3's slides, on their own
+     #day3-practice       its Practice Lab: the work, done step by step and handed in
+     #day3-check          its Knowledge Check: the start and the result; #day3-check-2 is the second question
+   and round them the dashboard (no address), #practice (every Practice Lab) and #scorecard. The slides come from slides.js
+   (window.COURSE) and sit in a shadow root with deck.css + slide.css, so their styles and the page's never mix. A slide is as wide as
+   the stage, and its words grow or shrink until they fill it. Progress is kept on the server (/api/progress); a trainer looks round
+   without their own being saved. */
 (async function () {
-    const { days, slides } = window.COURSE, N = slides.length, $ = (id) => document.getElementById(id);
-    const KIND = { lesson: 'Lesson', practice: 'Practice', quiz: 'Knowledge Check', day: 'Today', goals: 'Goals', recap: 'Recap' }, MARK = { practice: '✍️ ', quiz: '✅ ' };
+    const { days, slides } = window.COURSE, $ = (id) => document.getElementById(id), PASS = 80;
+    const KIND = { lesson: 'Lesson', quiz: 'Knowledge Check', day: 'Today', goals: 'Goals', recap: 'Recap' };
     const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    const valid = (v) => { const [, d, k] = /^#day(\d+)(?:-(\d+))?$/.exec(v) || [], x = days[d - 1], n = x ? x.from + Number(k || 1) - 1 : 0; return x && n >= x.from && n <= x.to ? n : 0; };
     let me;
     try {
         const r = await fetch('/api/me', { cache: 'no-store' });
         if (r.status === 401) return location.replace('/');   // signed out: the Portal signs them in again
         if (!r.ok) throw 0; me = await r.json();
     } catch (e) { $('who').textContent = "The course couldn't load. Check your connection and refresh the page."; return; }
-    const p = me.progress, trainer = me.role === 'trainer'; let done = me.days || {}, at = 0;
+    const p = me.progress, trainer = me.role === 'trainer'; let done = me.days || {}, at = 0, view = '', day = 0;   // (day: the open day, from 0; at: the slide in the player)
     $('who').textContent = `· ${me.name}${trainer ? ' · Trainer view: your own progress is not saved' : ' · Progress saves to your account'}`;
     if (window.lshNoCopy) lshNoCopy.setUser({ role: me.role, name: me.name });
 
-    const dayOf = (n) => days.findIndex((d) => n >= d.from && n <= d.to), size = (d) => d.to - d.from + 1;
-    const inDay = (d, kind) => { const out = []; for (let n = d.from; n <= d.to; n++) if (!kind || slides[n - 1].kind === kind) out.push(n); return out; };
-    const label = (n) => { const s = slides[n - 1]; return s.kind === 'quiz' ? s.topic : s.title; };
-    const given = (n) => p.answers[slides[n - 1].id], checks = slides.map((s, i) => i + 1).filter((n) => slides[n - 1].kind === 'quiz');
+    const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i), size = (d) => d.to - d.from + 1, quiz = (d) => range(d.checks.from, d.checks.to);
+    const dayOf = (n) => days.findIndex((d) => n >= d.from && n <= d.checks.to), isQuiz = (n) => slides[n - 1].kind === 'quiz';
+    const label = (n) => isQuiz(n) ? slides[n - 1].topic : slides[n - 1].title, given = (n) => p.answers[slides[n - 1].id];
+    const sent = (i) => (p.work[i + 1] || {}).sent, score = (i) => (done[i + 1] || {}).score, read = (i) => (p.seen[i + 1] || 0) >= size(days[i]), passed = (i) => score(i) >= PASS;
+    const when = (s) => { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); };
+    const TOTAL = days.reduce((t, d) => t + size(d), 0);
+    // where to go on in a day: the lesson, then the Practice Lab, then the Knowledge Check
+    const onward = (i) => { const s = p.seen[i + 1] || 0; return !read(i) ? `day${i + 1}-${Math.max(1, s)}` : !sent(i) ? `day${i + 1}-practice` : !passed(i) ? `day${i + 1}-check` : `day${i + 1}-1`; };
 
-    /* ---------- saving: a moment after the last move, at once on an answer or when the page is left ---------- */
-    let timer = 0, dirty = false, unsaved = false;
+    /* ---------- saving: a moment after the last change, at once on an answer or when the page is left ---------- */
+    let timer = 0, dirty = false, unsaved = false; const wrote = new Set();
+    const soon = (ms) => { dirty = true; clearTimeout(timer); timer = setTimeout(save, ms); };
     async function save(leaving) {
-        clearTimeout(timer); if (!dirty) return; dirty = false;
+        clearTimeout(timer); if (!dirty) return true; dirty = false; const ws = [...wrote]; wrote.clear();
         try {
-            const r = await fetch('/api/progress', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p), keepalive: !!leaving });
-            if (r.status === 401) return location.replace('/');
+            const body = { ...p, work: Object.fromEntries(ws.map((n) => [n, p.work[n]])) };   // (only the practices written in since the last save)
+            const r = await fetch('/api/progress', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: leaving === true });
+            if (r.status === 401) { location.replace('/'); return false; }
             if (!r.ok) throw 0;
-            done = (await r.json()).days; unsaved = false; if (at) tell(); else if (!card) draw();
-        } catch (e) { dirty = true; if (!leaving) { unsaved = true; tell(); timer = setTimeout(save, 15000); } }
+            done = (await r.json()).days; unsaved = false; fresh(); return true;
+        } catch (e) { dirty = true; ws.forEach((n) => wrote.add(n)); if (leaving !== true) { unsaved = true; fresh(); timer = setTimeout(save, 15000); } return false; }
     }
+    const fresh = () => { if (day >= 0 && !$('route').hidden) route(); if (view === 'home') draw(); else if (view === 'player') bar(); else if (view === 'lab') labNote(); else if (view === 'check') result(); };
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(true); });
     window.addEventListener('pagehide', () => save(true));
 
+    /* ---------- going to a page: every link is an address ---------- */
+    function open(to) {
+        const [, d, rest] = /^day(\d+)(?:-(.+))?$/.exec(to) || [], x = days[d - 1];
+        if (view === 'lab') save();
+        if (!x) { day = -1; if (to === 'practice') return go('hub', to, hub); if (to === 'scorecard') return scorecard(); return go('home', '', () => { draw(); save(); }); }
+        day = d - 1;
+        if (rest === 'practice') return go('lab', to, lab);
+        const c = /^check(?:-(\d+))?$/.exec(rest || '');
+        if (c) { const n = x.checks.from + Number(c[1] || 0) - 1; return c[1] && n >= x.checks.from && n <= x.checks.to ? show(n) : go('check', `day${d}-check`, result); }
+        show(Math.min(x.to, Math.max(x.from, x.from + (parseInt(rest, 10) || 1) - 1)));
+    }
+    function go(name, address, then) {
+        view = name; if (name !== 'player') { at = 0; if (document.fullscreenElement) document.exitFullscreen(); }
+        for (const id of ['home', 'hub', 'player', 'lab', 'check', 'score']) $(id).hidden = id !== name;
+        for (const [id, on] of [['to-home', 'home'], ['to-hub', 'hub'], ['to-score', 'score']]) $(id).toggleAttribute('aria-current', on === name);
+        $('route').hidden = !['player', 'lab', 'check'].includes(name); if (!$('route').hidden) route();
+        const url = '/' + (address ? '#' + address : ''); if (location.pathname + location.hash !== url) history[address.replace(/-\d+$/, '') === last ? 'replaceState' : 'pushState'](null, '', url); last = address.replace(/-\d+$/, '');
+        then(); if (name !== 'player') scrollTo(0, 0);
+    }
+    let last = location.hash.slice(1).replace(/-\d+$/, '');   // (a day's page is one step of the Back button, not one for each of its slides)
+    const scorecard = async () => { await save(); go('score', 'scorecard', () => LSHCourseScores.open($('score'))); };
+
+    // the day's three pages, on each of them: where you are, what is done, and the way to the others
+    function route() {
+        const d = day + 1, here = view === 'lab' ? 1 : view === 'check' || (at && isQuiz(at)) ? 2 : 0;
+        $('route').innerHTML = `<b>Day ${d}</b>` + [['📖', 'Lesson', `day${d}-${Math.max(1, Math.min(size(days[day]), p.seen[d] || 1))}`, read(day)], ['🧪', 'Practice Lab', `day${d}-practice`, sent(day)], ['✅', 'Knowledge Check', `day${d}-check`, passed(day)]]
+            .map(([ic, t, to, ok], i) => `<button type="button" data-go="${to}" class="${ok ? 'ok' : ''}"${i === here ? ' aria-current="step"' : ''}><i>${ok ? '✓' : i + 1}</i>${ic} ${t}</button>`).join('<span aria-hidden="true">→</span>');
+    }
+
     /* ---------- the dashboard ---------- */
     function draw() {
-        const seen = days.reduce((t, d, i) => t + (p.seen[i + 1] || 0), 0), said = checks.filter((n) => given(n) || done[dayOf(n) + 1]?.score >= 0), got = Object.values(done).map((d) => d.score).filter((s) => s >= 0), full = days.filter((d, i) => (done[i + 1] || {}).done).length;
-        $('stats').innerHTML = [[Math.round(100 * (seen + said.length) / (N + checks.length)) + '%', 'Program complete'], [`${full}/${days.length}`, 'Days finished'], [`${seen}/${N}`, 'Slides reached'], [`${said.length}/${checks.length}`, 'Checks answered'], [got.length ? Math.round(got.reduce((a, b) => a + b, 0) / got.length) + '%' : '–', 'Check score']].map(([n, t]) => `<div><b>${n}</b><span>${t}</span></div>`).join('');
+        const seen = days.reduce((t, d, i) => t + (p.seen[i + 1] || 0), 0), labs = days.filter((d, i) => sent(i)).length, got = days.map((d, i) => score(i)).filter((s) => s >= 0), full = days.filter((d, i) => (done[i + 1] || {}).done).length;
+        $('stats').innerHTML = [[Math.floor(100 * (seen + labs + days.filter((d, i) => passed(i)).length) / (TOTAL + 20)) + '%', 'Program complete'], [`${full}/10`, 'Days finished'], [`${seen}/${TOTAL}`, 'Slides reached'], [`${labs}/10`, 'Practices handed in'], [got.length ? Math.round(got.reduce((a, b) => a + b, 0) / got.length) + '%' : '–', 'Check score']].map(([n, t]) => `<div><b>${n}</b><span>${t}</span></div>`).join('');
         $('days').innerHTML = days.map((d, i) => {
-            const pr = inDay(d, 'practice'), q = inDay(d, 'quiz'), s = p.seen[i + 1] || 0, ok = (done[i + 1] || {}).done, go = ok || !s ? d.from : Math.min(d.to, d.from + s - 1);
-            return `<article class="day${ok ? ' done' : ''}"><div class="hd"><small>Day ${i + 1}${ok ? ' ✓ Finished' : ''}</small><h2>${esc(d.title)}</h2></div><div class="bd"><i aria-hidden="true">${d.icon}</i><p>${esc(d.theme)}</p></div>
-                <div class="ac"><button type="button" data-go="${go}" aria-label="${ok ? 'Review' : s ? 'Continue' : 'Start'} Day ${i + 1}">${ok ? 'Review' : s ? 'Continue' : 'Start'}</button><button type="button" data-map="${i}">☰ Topics · ${size(d)}</button></div>
-                <div class="ft"><button type="button" data-go="${pr[0]}">✍️ Practice · ${pr.length}</button><button type="button" data-go="${q.find((n) => !given(n)) || q[0]}">✅ Checks · ${(done[i + 1] || {}).score >= 0 ? done[i + 1].score + '%' : q.filter(given).length + '/' + q.length}</button></div></article>`;
+            const n = i + 1, ok = (done[n] || {}).done, on = p.seen[n] || p.work[n] || score(i) >= 0;
+            return `<article class="day${ok ? ' done' : ''}"><div class="hd"><small>Day ${n}${ok ? ' ✓ Finished' : ''}</small><h2>${esc(d.title)}</h2></div><div class="bd"><i aria-hidden="true">${d.icon}</i><p>${esc(d.theme)}</p></div>
+                <div class="ac"><button type="button" data-go="${onward(i)}" aria-label="${ok ? 'Review' : on ? 'Continue' : 'Start'} Day ${n}">${ok ? 'Review' : on ? 'Continue' : 'Start'}</button><button type="button" data-map="${i}">☰ Topics · ${size(d)}</button></div>
+                <div class="ft"><button type="button" data-go="day${n}-practice">${sent(i) ? '✓' : '🧪'} Practice Lab</button><button type="button" data-go="day${n}-check">${passed(i) ? '✓' : '✅'} Check${score(i) >= 0 ? ` · ${score(i)}%` : `s · ${quiz(d).length}`}</button></div></article>`;
         }).join('');
     }
-    let card = false;
-    function where() { $('to-home').toggleAttribute('aria-current', !at && !card); $('to-score').toggleAttribute('aria-current', card); $('home').hidden = !!at || card; $('player').hidden = !at; $('score').hidden = !card; }
-    function home() {
-        at = 0; card = false; if (document.fullscreenElement) document.exitFullscreen();
-        draw(); where(); history.replaceState(null, '', '/'); save();
+
+    /* ---------- 🧪 every Practice Lab ---------- */
+    const mins = (i) => (slides[days[i].lab - 1].topic.match(/\d+ minutes/) || [''])[0], marked = (i) => ((me.marks || {}).scores || {})[i + 1];
+    function hub() {
+        $('labs').innerHTML = days.map((d, i) => {
+            const m = marked(i), s = sent(i), say = trainer ? `Out of ${d.outOf}` : m ? `Scored ${m.score} / ${d.outOf}` : s ? `Handed in ${when(s)}` : p.work[i + 1] ? 'Started' : 'Not started';
+            return `<article class="day${s ? ' done' : ''}"><div class="hd"><small>Day ${i + 1} · ${i === 9 ? 'Capstone' : 'Practice Lab'}</small><h2>${esc(d.practice)}</h2></div><div class="bd"><i aria-hidden="true">${d.icon}</i><p>${esc(d.title)}<br>⏱ ${mins(i)}</p></div>
+                <div class="ac one"><button type="button" data-go="day${i + 1}-practice" aria-label="Open Day ${i + 1}'s Practice Lab">${trainer || (!s && !p.work[i + 1]) ? 'Open' : s ? 'Open Again' : 'Continue'} →</button></div><p class="st">${s ? '✓ ' : ''}${say}</p></article>`;
+        }).join('');
     }
-    async function scorecard() {
-        at = 0; card = true; if (document.fullscreenElement) document.exitFullscreen();
-        await save(); where(); history.replaceState(null, '', '/#scorecard'); LSHCourseScores.open($('score'));
+
+    /* ---------- 🧪 one day's Practice Lab: what you are given, then a box for each step, then hand it in ---------- */
+    let steps = 0;
+    function lab() {
+        const d = days[day], n = day + 1, s = slides[d.lab - 1], w = p.work[n] || { a: [] }, t = document.createElement('div'); t.innerHTML = s.html;
+        const given = t.querySelector('.panel'), todo = [...t.querySelectorAll('.step')], tag = given.querySelector('.tag'); if (tag) tag.remove(); steps = todo.length;
+        const m = marked(day), words = (((me.marks || {}).pieces || {})[`${n}|${n === 10 ? 'Capstone' : 'Practice'}: ${d.practice}`] || {}).text;
+        let rubric = ''; if (n === 10) { const r = document.createElement('div'); r.innerHTML = slides[d.lab].html; const tb = r.querySelector('table'); tb.removeAttribute('class'); tb.querySelectorAll('colgroup').forEach((x) => x.remove()); rubric = `<details><summary>📐 ${esc(slides[d.lab].title)}</summary>${tb.outerHTML}<p>${r.querySelector('.callout').textContent}</p></details>`; }
+        $('lab').innerHTML = `<header class="lab-h"><div><small>${esc(s.topic)}</small><h1>${esc(s.title)}</h1></div>${m ? `<span class="badge">Score ${m.score} / ${d.outOf}</span>` : `<span class="badge">Out of ${d.outOf}</span>`}</header>
+            <div class="lab-b"><section class="given"><h2>📂 ${esc(tag ? tag.textContent : 'The Task')}</h2><div>${given.innerHTML}${rubric}${/fictional/i.test(s.html) ? '<p class="src">Fictional scenario. Never put client information here.</p>' : ''}</div></section>
+            <section class="todo"><h2>✍️ Your Work</h2><div>${words ? `<p class="said"><b>💬 From your trainer:</b> ${esc(words)}</p>` : ''}${todo.map((x, i) => `<label><span><i>${i + 1}</i><b>${x.querySelector('h3').innerHTML}</b> ${x.querySelector('.step-body p').innerHTML}</span><textarea data-step="${i}" maxlength="3000" rows="2" placeholder="Write or paste your answer here">${esc(w.a[i] || '')}</textarea></label>`).join('')}</div></section></div>
+            <div class="bar"><button type="button" class="btn" data-go="day${n}-${size(d)}">← Lesson</button><p class="note" id="lab-note" role="status"></p><button type="button" class="btn hand" id="hand">📤 Hand In</button><button type="button" class="gold" data-go="day${n}-check">Knowledge Check →</button></div>`;
+        labNote();
+    }
+    const filled = () => { const a = (p.work[day + 1] || { a: [] }).a; return range(1, steps).filter((i) => (a[i - 1] || '').trim()).length; };
+    function labNote(say, bad) {
+        const note = $('lab-note'), s = sent(day), k = filled(); if (!note) return;
+        note.className = 'note' + (bad || unsaved ? ' bad' : s ? ' good' : '');
+        note.textContent = say || (unsaved ? 'Not saved yet. Trying again.' : trainer ? 'Trainees write here and hand it in. You read and score it on Scorecards.' : s ? `Handed in ${when(s)}. Changes save by themselves.` : `${k} of ${steps} steps written${k ? ' · saved as you write' : ''}`);
+        $('hand').hidden = !!s || trainer; $('lab').classList.toggle('sent', !!s);
+    }
+    $('lab').addEventListener('input', (e) => {
+        const i = e.target.dataset.step; if (i === undefined) return; const n = day + 1, w = p.work[n] = p.work[n] || { a: [] };
+        w.a = range(0, steps - 1).map((k) => k === +i ? e.target.value : w.a[k] || ''); w.at = new Date().toISOString(); wrote.add(n); labNote(); soon(2500);
+    });
+    $('lab').addEventListener('click', async (e) => {
+        if (!e.target.closest('#hand')) return;
+        if (filled() < steps) { const box = [...$('lab').querySelectorAll('textarea')].find((t) => !t.value.trim()); box.focus(); return labNote(`Write an answer for step ${+box.dataset.step + 1} first`, true); }
+        const n = day + 1, w = p.work[n]; w.sent = w.at = new Date().toISOString(); wrote.add(n); dirty = true; labNote('Handing it in…'); $('hand').hidden = true; await save();
+    });
+
+    /* ---------- ✅ one day's Knowledge Check: the start, and the result ---------- */
+    const why = (s) => { const t = document.createElement('div'); t.innerHTML = s.html; const a = t.querySelector('.answer'); return a ? a.textContent.replace(/^\s*Answer: [A-D]\.\s*/, '').trim() : ''; };
+    const option = (s, l) => { const t = document.createElement('div'); t.innerHTML = s.html; const o = t.querySelectorAll('.opt')['ABCD'.indexOf(l)]; return o ? [...o.querySelectorAll('p')].map((x) => x.textContent).filter((x) => !/^[A-D]$/.test(x.trim())).join(' ') : ''; };
+    const dot = (t) => /[.?!”]$/.test(t.trim()) ? t.trim() : t.trim() + '.';
+    function result() {
+        const d = days[day], n = day + 1, qs = quiz(d), did = qs.filter(given), all = did.length === qs.length, right = qs.filter((q) => given(q) === slides[q - 1].key).length, now = Math.round(100 * right / qs.length), best = Math.max(all ? now : 0, score(day) >= 0 ? score(day) : 0), ok = best >= PASS, name = n === 10 ? 'Final Knowledge Check' : 'Knowledge Check';
+        const last = n === 10, go = `day${n}-check-${(all ? 0 : qs.findIndex((q) => !given(q))) + 1}`;
+        const intro = `<div class="kc-start"><span class="ring">✅</span><h2>${did.length ? `${did.length} Of ${qs.length} Answered` : `${qs.length} Questions On Today’s Lesson`}</h2><p>The answer and the reason show after each one. <b>${PASS}% passes</b>, and you can take it again: your best try counts.${score(day) >= 0 ? ` Your best so far: <b>${score(day)}%</b>.` : ''}</p><button type="button" class="gold" data-go="${go}">${did.length ? 'Continue' : 'Start'} The Knowledge Check →</button></div>`;
+        const card = `<div class="kc-done"><div class="kc-score ${now >= PASS ? 'ok' : 'no'}"><b>${now}%</b><span>${right} of ${qs.length} right</span><em>${now >= PASS ? 'Passed' : ok ? `Passed before with ${best}%` : `Not passed yet: ${PASS}% passes`}</em></div>
+            <ol>${qs.map((q) => { const s = slides[q - 1], a = given(q), good = a === s.key; return `<li class="${good ? 'ok' : 'no'}"><b>${good ? '✓' : '✗'} ${esc(s.title)}</b><p>${good ? '' : `You chose: ${esc(dot(option(s, a)))}<br>`}<strong>Answer: ${esc(dot(option(s, s.key)))}</strong> ${esc(why(s))}</p></li>`; }).join('')}</ol></div>`;
+        $('check').innerHTML = `<header class="lab-h"><div><small>Day ${n} · ${esc(d.title)}</small><h1>${name}</h1></div><span class="badge">${all ? 'Your Result' : `${qs.length} Questions`}</span></header><div class="kc">${all ? card : intro}</div>
+            <div class="bar"><button type="button" class="btn" data-go="day${n}-practice">← Practice Lab</button>${all && now < 100 ? '<button type="button" class="btn hand" id="again">↻ Take It Again</button>' : ''}<p class="note${unsaved ? ' bad' : (done[n] || {}).done ? ' good' : ''}" role="status">${unsaved ? 'Not saved yet. Trying again.' : (done[n] || {}).done ? `Day ${n} is finished` : all && ok && !trainer ? `Still to do today: ${[!read(day) && 'the lesson', !sent(day) && 'the Practice Lab'].filter(Boolean).join(' and ') || 'nothing'}` : ''}</p>
+            ${all ? `<button type="button" class="btn" data-go="">Dashboard</button>${last ? '<button type="button" class="gold" id="card">My Scorecard →</button>' : `<button type="button" class="gold" data-go="day${n + 1}-1">Day ${n + 1} →</button>`}` : ''}</div>`;
+        if ($('card')) { $('card').textContent = trainer ? 'Scorecards →' : 'My Scorecard →'; $('card').onclick = scorecard; }
+        if ($('again')) $('again').onclick = () => { p.runs[n] = (p.runs[n] || 0) + 1; qs.forEach((q) => { delete p.answers[slides[q - 1].id]; }); dirty = true; save(); open(`day${n}-check-1`); };
     }
 
     /* ---------- a slide, dressed in the track's look: the panel, the title with its icon and gold rule, the stripe ---------- */
     const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-    const ICON = { lesson: svg('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>'), practice: svg('<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M13 20h7"/>'), quiz: svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.7.3-.9.8-.9 1.7M12 17h.01"/>'),
+    const ICON = { lesson: svg('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>'), quiz: svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.7.3-.9.8-.9 1.7M12 17h.01"/>'),
         goals: svg('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12h.01"/>'), recap: svg('<path d="M4 12l5 5L20 6"/>') };
     const STRIPE = '<div class="stripe" aria-hidden="true"><svg viewBox="0 0 200 1080" preserveAspectRatio="none"><path d="M60 0H200V1080H180z" fill="#1a2238"/><path d="M0 0H60L180 1080H120z" fill="#d4772a"/></svg></div>';
     const box = $('slide'), root = box.attachShadow({ mode: 'open' });
@@ -78,10 +164,10 @@
         if (h) top.lastChild.append(h); else { const t = document.createElement('h2'); t.textContent = 'Knowledge Check'; top.lastChild.append(t); }
         const main = document.createElement('div'), rule = document.createElement('div'); main.className = 'main'; main.innerHTML = '<div class="fit"></div>'; main.firstChild.append(...sec.children); rule.className = 'rule';
         sec.classList.add('std'); sec.append(top, rule, main);
-        if (/fictional/i.test(note)) { const e = document.createElement('p'); e.className = 'src'; e.textContent = 'Fictional scenario. Your trainer has the answer key.'; sec.append(e); }
+        if (/fictional/i.test(note)) { const e = document.createElement('p'); e.className = 'src'; e.textContent = 'Fictional scenario.'; sec.append(e); }
         // the panel's page: this slide among the day's, so a trainee sees where they are
-        const from = Math.max(day.from, Math.min(n - 1, day.to - 3)), near = [];
-        for (let i = from; i <= day.to && near.length < 4; i++) near.push(`<p class="${i === n ? 'on' : ''}">${esc(label(i))}</p>`);
+        const part = kind === 'quiz' ? day.checks : day, from = Math.max(part.from, Math.min(n - 1, part.to - 3)), near = [];
+        for (let i = from; i <= part.to && near.length < 4; i++) near.push(`<p class="${i === n ? 'on' : ''}">${esc(label(i))}</p>`);
         sec.insertAdjacentHTML('beforeend', `<div class="side" aria-hidden="true"><div class="lg"><img src="/lsh-logo-dark.svg" alt=""></div><div class="paper"><span class="ic">${day.icon}</span><h4>${KIND[kind]}</h4>${near.join('')}</div><div class="cap"><p>${esc(day.title)}</p></div></div>${STRIPE}`);
         if (kind === 'quiz') marks(n);
     }
@@ -97,7 +183,7 @@
     }
     function answer(l) {
         const s = slides[at - 1]; if (!at || s.kind !== 'quiz' || p.answers[s.id]) return;
-        p.answers[s.id] = l; marks(at); tell(); $('next').focus({ preventScroll: true }); dirty = true; save();
+        p.answers[s.id] = l; marks(at); bar(); $('next').focus({ preventScroll: true }); dirty = true; save();
     }
     // 1080 tall, as wide as the stage, so the slide fills it edge to edge; then the words grow (or shrink) until they fill the slide
     function fit() {
@@ -116,58 +202,64 @@
     root.querySelectorAll('link').forEach((l) => l.addEventListener('load', fit));
     if (document.fonts) { document.fonts.ready.then(fit); document.fonts.addEventListener('loadingdone', fit); }
 
-    /* ---------- the player ---------- */
-    function tell() {
-        const note = $('note'), a = at && slides[at - 1].kind === 'quiz' && given(at), key = at && slides[at - 1].key; note.className = 'note'; note.textContent = '';
-        $('again').hidden = !(a && inDay(days[dayOf(at)], 'quiz').every(given) && !(done[dayOf(at) + 1]?.score >= 100));
-        if (unsaved) { note.textContent = 'Not saved yet. Trying again.'; note.classList.add('bad'); return; }
-        if (!at) return;
-        const d = dayOf(at), left = inDay(days[d], 'quiz').filter((n) => !given(n)).length;
-        if (a) { note.textContent = a === key ? `Correct: ${a}` : `You chose ${a}. The answer is ${key}.`; note.classList.add(a === key ? 'good' : 'bad'); }
-        else if (slides[at - 1].kind === 'quiz') note.textContent = 'Choose your answer';
-        else if (at === days[d].to) { note.textContent = left && !(done[d + 1]?.score >= 0) ? `${left} knowledge check${left > 1 ? 's' : ''} left today` : `Day ${d + 1} complete`; if (/complete/.test(note.textContent)) note.classList.add('good'); }
-    }
-    function show(n) {
-        at = Math.min(N, Math.max(1, n)); card = false; where();
-        const i = dayOf(at), d = days[i], pos = at - d.from + 1;
+    /* ---------- the player: a lesson's slides, or a knowledge check's questions ---------- */
+    const spot = () => { const d = days[dayOf(at)], q = isQuiz(at), a = q ? d.checks.from : d.from, b = q ? d.checks.to : d.to; return { d, q, a, b, pos: at - a + 1, all: b - a + 1, name: `day${dayOf(at) + 1}${q ? '-check' : ''}` }; };
+    function show(n) { at = n; const s = spot(); go('player', `${s.name}-${s.pos}`, slide); }
+    function slide() {
+        const { d, q, pos, all } = spot();
         dress(at); fit(); box.scrollTop = 0;
-        $('chip').textContent = `Day ${i + 1} · ${KIND[slides[at - 1].kind]}`; $('title').textContent = d.title; $('badge').textContent = `Slide ${pos} of ${size(d)}`;
-        $('prog').style.width = 100 * pos / size(d) + '%';
-        // a day's slides are a set of their own: the last one leads back to the dashboard, never into the next day
-        $('prev').disabled = at === d.from; $('next').textContent = at === d.to ? `Finish Day ${i + 1} ✓` : 'Next →';
-        $('up').hidden = at === d.to; if (at < d.to) $('up-t').textContent = label(at + 1);
-        p.slide = at; p.seen[i + 1] = Math.max(p.seen[i + 1] || 0, pos);
-        tell(); history.replaceState(null, '', `/#day${i + 1}-${pos}`);
-        dirty = true; clearTimeout(timer); timer = setTimeout(save, 4000);
+        $('chip').textContent = `Day ${day + 1} · ${KIND[slides[at - 1].kind]}`; $('title').textContent = d.title; $('badge').textContent = `${q ? 'Question' : 'Slide'} ${pos} of ${all}`; $('prog').style.width = 100 * pos / all + '%';
+        if (!q) { p.slide = at; p.seen[day + 1] = Math.max(p.seen[day + 1] || 0, pos); route(); }
+        bar(); soon(4000);
     }
+    function bar() {
+        const { d, q, a, b } = spot(), g = q && given(at), key = slides[at - 1].key, end = at === b, note = $('note'), n = day + 1;
+        $('map-b').hidden = q; $('prev').textContent = at === a && q ? '← Knowledge Check' : '← Previous'; $('prev').disabled = at === a && !q;
+        $('next').textContent = !end ? 'Next →' : q ? 'See My Result →' : '🧪 Practice Lab →'; $('next').disabled = q && !g;
+        $('up').hidden = end; if (!end) $('up-t').textContent = label(at + 1);
+        note.className = 'note'; note.textContent = '';
+        if (unsaved) { note.textContent = 'Not saved yet. Trying again.'; note.classList.add('bad'); }
+        else if (g) { note.textContent = g === key ? `Correct: ${g}` : `You chose ${g}. The answer is ${key}.`; note.classList.add(g === key ? 'good' : 'bad'); }
+        else if (q) note.textContent = 'Choose your answer';
+        else if (end) { note.textContent = `Day ${n}’s lesson is done. Next: the Practice Lab.`; note.classList.add('good'); }
+    }
+    function next() { const { q, b } = spot(); if (q && !given(at)) return; if (at < b) show(at + 1); else open(`day${day + 1}-${q ? 'check' : 'practice'}`); }
+    function prev() { const { q, a } = spot(); if (at > a) show(at - 1); else if (q) open(`day${day + 1}-check`); }
 
     /* ---------- ☰ Topics and the 🗺 Slide Map ---------- */
     const map = $('map');
     function openMap(i, only) {
-        $('map-d').hidden = !!only;   // (the Slide Map is the open day's slides; Lessons has every day)
-        $('map-t').textContent = `Day ${i + 1} · ${days[i].title}`;
-        $('map-d').innerHTML = days.map((d, j) => `<button type="button" data-map="${j}" aria-pressed="${j === i}">Day ${j + 1}</button>`).join('');
-        $('map-l').innerHTML = inDay(days[i]).map((n) => `<li><button type="button" data-go="${n}" class="${n === at ? 'on' : ''}"><small>${(MARK[slides[n - 1].kind] || '') + (n - days[i].from + 1)}</small><span>${esc(label(n))}${given(n) ? ' · answered' : ''}</span></button></li>`).join('');
+        const d = days[i], n = i + 1; $('map-d').hidden = !!only;   // (the Slide Map is the open day's slides; Lessons has every day)
+        $('map-t').textContent = `Day ${n} · ${d.title}`;
+        $('map-d').innerHTML = days.map((x, j) => `<button type="button" data-map="${j}" aria-pressed="${j === i}">Day ${j + 1}</button>`).join('');
+        $('map-l').innerHTML = range(d.from, d.to).map((s) => `<li><button type="button" data-go="day${n}-${s - d.from + 1}" class="${s === at ? 'on' : ''}"><small>${s - d.from + 1}</small><span>${esc(label(s))}</span></button></li>`).join('')
+            + [['practice', '🧪', `Practice Lab: ${d.practice}`], ['check', '✅', n === 10 ? 'Final Knowledge Check' : 'Knowledge Check']].map(([to, ic, t]) => `<li class="next"><button type="button" data-go="day${n}-${to}"><small>${ic}</small><span>${esc(t)}</span></button></li>`).join('');
         if (!map.open) map.showModal();
     }
     document.addEventListener('click', (e) => {
-        const go = e.target.closest('[data-go]'), m = e.target.closest('[data-map]');
-        if (go) { if (map.open) map.close(); show(+go.dataset.go); } else if (m) openMap(+m.dataset.map); else if (e.target === map || e.target.closest('#map-x')) map.close();
+        const to = e.target.closest('[data-go]'), m = e.target.closest('[data-map]');
+        if (to) { if (map.open) map.close(); open(to.dataset.go); } else if (m) openMap(+m.dataset.map); else if (e.target === map || e.target.closest('#map-x')) map.close();
     });
     root.addEventListener('click', (e) => { const o = e.target.closest('.opt'); if (o) answer(o.dataset.letter); });
     root.addEventListener('keydown', (e) => { const o = e.target.closest('.opt'); if (o && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); answer(o.dataset.letter); } });
-    $('again').onclick = () => { const d = dayOf(at), q = inDay(days[d], 'quiz'); p.runs[d + 1] = (p.runs[d + 1] || 0) + 1; q.forEach((n) => { delete p.answers[slides[n - 1].id]; }); show(q[0]); };
-    $('score-t').textContent = trainer ? 'Scorecards' : 'My Scorecard'; $('to-score').onclick = scorecard; LSHCourseScores.setup(trainer);
-    $('to-home').onclick = home; $('to-map').onclick = () => openMap(dayOf(at || p.slide)); $('map-b').onclick = () => openMap(dayOf(at), true);
-    const move = (by) => { const d = days[dayOf(at)]; if (at + by >= d.from && at + by <= d.to) show(at + by); };
-    $('prev').onclick = () => move(-1); $('next').onclick = () => at === days[dayOf(at)].to ? home() : move(1);
+    $('score-t').textContent = trainer ? 'Scorecards' : 'My Scorecard'; $('to-score').onclick = scorecard; LSHCourseScores.setup(trainer); LSHCourseScores.marks = (m) => { me.marks = m; };   // (the newest scores, for the Practice Lab pages too)
+    // a trainer reads what a trainee handed in
+    LSHCourseScores.read = (name, n, w) => {
+        const d = days[n - 1], t = document.createElement('div'); t.innerHTML = slides[d.lab - 1].html;
+        $('map-t').textContent = `${name} · Day ${n}: ${d.practice}`; $('map-d').hidden = true;
+        $('map-l').innerHTML = [...t.querySelectorAll('.step')].map((x, i) => `<li class="ans"><b>${i + 1}. ${x.querySelector('h3').innerHTML}</b><small>${x.querySelector('.step-body p').innerHTML}</small><p>${esc(w.a[i] || '') || '<i>Nothing written yet.</i>'}</p></li>`).join('');
+        if (!map.open) map.showModal();
+    };
+    $('to-map').onclick = () => openMap(day >= 0 ? day : Math.max(0, dayOf(p.slide))); $('map-b').onclick = () => openMap(day, true);
+    $('prev').onclick = prev; $('next').onclick = next;
     $('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('player').requestFullscreen();
     document.addEventListener('keydown', (e) => {
         if (!at || map.open || e.altKey || e.ctrlKey || e.metaKey) return;
-        if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); move(1); }
-        else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); move(-1); }
+        const { a, b } = spot();
+        if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); if (at < b) next(); }
+        else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); if (at > a) prev(); }
         else if (/^[a-d]$/i.test(e.key)) answer(e.key.toUpperCase());
     });
-    window.addEventListener('hashchange', () => { const n = valid(location.hash); if (n && n !== at) show(n); else if (location.hash === '#scorecard') { if (!card) scorecard(); } else if (!n && (at || card)) home(); });
-    const n0 = valid(location.hash); if (n0) show(n0); else if (location.hash === '#scorecard') scorecard(); else home();
+    window.addEventListener('popstate', () => open(location.hash.slice(1)));
+    open(location.hash.slice(1));
 })();

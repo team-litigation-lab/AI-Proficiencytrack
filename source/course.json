@@ -4,7 +4,7 @@
    "title": "Foundational Literacy",
    "icon": "🧠",
    "theme": "What a model does, where it slips, and which tasks to give it.",
-   "slides": [
+   "lesson": [
     "m1",
     "goals1",
     "fluency",
@@ -21,18 +21,22 @@
     "frontier",
     "fittest",
     "fitex",
-    "pm1",
+    "recap1"
+   ],
+   "practice": [
+    "pm1"
+   ],
+   "checks": [
     "q1",
     "q2",
-    "x1",
-    "recap1"
+    "x1"
    ]
   },
   {
    "title": "Prompting That Works",
    "icon": "✍️",
    "theme": "Role, task, context and format, then improve on purpose.",
-   "slides": [
+   "lesson": [
     "m2",
     "goals2",
     "rtcf",
@@ -49,18 +53,22 @@
     "repair",
     "iterex",
     "library",
-    "pm2",
+    "recap2"
+   ],
+   "practice": [
+    "pm2"
+   ],
+   "checks": [
     "q3",
     "q4",
-    "x2",
-    "recap2"
+    "x2"
    ]
   },
   {
    "title": "Gemini, Claude And ChatGPT",
    "icon": "🧰",
    "theme": "What each assistant does best and how to choose one.",
-   "slides": [
+   "lesson": [
     "m3",
     "goals3",
     "three",
@@ -76,18 +84,22 @@
     "dataan",
     "choose",
     "pickex",
-    "pm3",
+    "recap3"
+   ],
+   "practice": [
+    "pm3"
+   ],
+   "checks": [
     "q5",
     "q6",
-    "x3",
-    "recap3"
+    "x3"
    ]
   },
   {
    "title": "AI In Legal Support Work",
    "icon": "⚖️",
    "theme": "Intake, chronologies, demand support and depositions.",
-   "slides": [
+   "lesson": [
     "m4",
     "goals4",
     "usecases",
@@ -103,18 +115,22 @@
     "depo",
     "depoex",
     "handover",
-    "pm4",
+    "recap4"
+   ],
+   "practice": [
+    "pm4"
+   ],
+   "checks": [
     "q7",
     "q8",
-    "x4",
-    "recap4"
+    "x4"
    ]
   },
   {
    "title": "Trust Nothing You Have Not Checked",
    "icon": "🔎",
    "theme": "Catch invented facts before they leave your desk.",
-   "slides": [
+   "lesson": [
     "m5",
     "goals5",
     "hallu",
@@ -128,18 +144,22 @@
     "vlog",
     "bias",
     "report",
-    "pm5",
+    "recap5"
+   ],
+   "practice": [
+    "pm5"
+   ],
+   "checks": [
     "q9",
     "q10",
-    "x5",
-    "recap5"
+    "x5"
    ]
   },
   {
    "title": "Scaling Output",
    "icon": "📈",
    "theme": "Grounded answers, prompt chains and test sets.",
-   "slides": [
+   "lesson": [
     "m6",
     "goals6",
     "scale4",
@@ -152,18 +172,22 @@
     "evals",
     "evalrun",
     "evalex",
-    "pm6",
+    "recap6"
+   ],
+   "practice": [
+    "pm6"
+   ],
+   "checks": [
     "q11",
     "q12",
-    "x6",
-    "recap6"
+    "x6"
    ]
   },
   {
    "title": "Architecting AI Systems",
    "icon": "🏗️",
    "theme": "Map the work, place the human gate, plan for failure.",
-   "slides": [
+   "lesson": [
     "m7",
     "goals7",
     "pipeline",
@@ -177,18 +201,22 @@
     "multiply",
     "playbook",
     "fail",
-    "pm7",
+    "recap7"
+   ],
+   "practice": [
+    "pm7"
+   ],
+   "checks": [
     "q13",
     "q14",
-    "x7",
-    "recap7"
+    "x7"
    ]
   },
   {
    "title": "Agents And Skills",
    "icon": "🤖",
    "theme": "Give the assistant one job, tools and limits.",
-   "slides": [
+   "lesson": [
     "m8",
     "goals8",
     "pillars",
@@ -202,18 +230,22 @@
     "skillfile",
     "sections",
     "skilltest",
-    "pm8",
+    "recap8"
+   ],
+   "practice": [
+    "pm8"
+   ],
+   "checks": [
     "q15",
     "q16",
-    "x8",
-    "recap8"
+    "x8"
    ]
   },
   {
    "title": "Setting Up Skills And Automation",
    "icon": "🔌",
    "theme": "Triggers, connections, keys and a careful launch.",
-   "slides": [
+   "lesson": [
     "m9",
     "goals9",
     "prodskill",
@@ -228,18 +260,22 @@
     "golive",
     "launch",
     "monitor",
-    "pm9",
+    "recap9"
+   ],
+   "practice": [
+    "pm9"
+   ],
+   "checks": [
     "q17",
     "q18",
-    "x9",
-    "recap9"
+    "x9"
    ]
   },
   {
    "title": "Responsible AI And Rollout",
    "icon": "🛡️",
    "theme": "Data rules, honest use, a measured pilot and the capstone.",
-   "slides": [
+   "lesson": [
     "m10",
     "goals10",
     "guards",
@@ -255,18 +291,22 @@
     "incident",
     "roadmap",
     "mydays",
+    "sources1",
+    "sources2",
     "recap10",
+    "close"
+   ],
+   "practice": [
+    "capstone",
+    "rubric"
+   ],
+   "checks": [
     "q19",
     "q20",
     "q21",
     "q22",
     "q23",
-    "q24",
-    "capstone",
-    "rubric",
-    "sources1",
-    "sources2",
-    "close"
+    "q24"
    ]
   }
  ]

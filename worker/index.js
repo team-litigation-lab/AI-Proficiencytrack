@@ -10,7 +10,8 @@
  *   progress:<account>    a trainee's {name, batch, slide, seen, answers, days, updatedAt}, by their Portal account id, kept a year
  *                         after they last used the course. seen = {day: slides reached}, answers = {check: first answer},
  *                         runs = {day: tries started after the first}, best = {day: best score of a finished try},
- *                         days = {n: {seen, slides, done, doneAt, score}}
+ *                         work = {day: {a: [an answer to each step], at, sent}} (the Practice Lab),
+ *                         days = {n: {seen, slides, done, doneAt, sent, score}}: done = the lesson read, the practice handed in, the knowledge check passed (80)
  *   marks:<account>       what trainers gave them: {scores: {day: {score, by, at}}, pieces: {"day|piece": {text, at}}}
  */
 import { DAYS, KEY } from "./course.js";
@@ -33,9 +34,11 @@ const put = (env, k, v, ttl) => env.LSH_KV.put(PREFIX + k, JSON.stringify(v), { 
 // answer stays. A new try (runs[day] one higher) starts that day's checks again; the best finished try is kept (best[day]).
 const checksOf = (n) => Object.keys(KEY).filter((id) => KEY[id].day === n);
 const scoreOf = (n, answers) => { const c = checksOf(n); return c.every((id) => answers[id]) ? Math.round(100 * c.filter((id) => answers[id] === KEY[id].answer).length / c.length) : null; };
+const PASS = 80, STAMP = /^\d{4}-\d\d-\d\dT[\d:.]{8,12}Z$/;
+const workOf = (p, n) => { const w = isObj(p.work) ? p.work[n] : null; if (!isObj(w) || !Array.isArray(w.a) || !STAMP.test(w.at || "")) return null; const a = w.a.slice(0, 6).map((t) => String(t == null ? "" : t).slice(0, 3000)); return { a, at: w.at, ...(STAMP.test(w.sent || "") && a.every((t) => t.trim()) ? { sent: w.sent } : {}) }; };
 export function mergeProgress(old, inc) {
   old = isObj(old) ? old : {}; inc = isObj(inc) ? inc : {};
-  const out = { slide: DAYS.some((d) => inc.slide >= d.from && inc.slide <= d.to) ? Math.floor(inc.slide) : DAYS.some((d) => old.slide >= d.from && old.slide <= d.to) ? old.slide : 1, seen: {}, answers: {}, runs: {}, best: {} };
+  const out = { slide: DAYS.some((d) => inc.slide >= d.from && inc.slide <= d.to) ? Math.floor(inc.slide) : DAYS.some((d) => old.slide >= d.from && old.slide <= d.to) ? old.slide : 1, seen: {}, answers: {}, runs: {}, best: {}, work: {} };
   const num = (o, n) => Math.floor(Number(isObj(o) ? o[n] : 0)) || 0;
   DAYS.forEach((d, i) => {
     const n = i + 1, most = Math.min(d.to - d.from + 1, Math.max(0, num(old.seen, n), num(inc.seen, n))); if (most) out.seen[n] = most;
@@ -43,6 +46,8 @@ export function mergeProgress(old, inc) {
     const from = rb > ra ? [b] : rb < ra ? [a] : [a, b]; if (Math.max(ra, rb) > 0) out.runs[n] = Math.max(ra, rb);
     for (const src of from) for (const id of checksOf(n)) if (!out.answers[id] && /^[A-D]$/.test(src[id] || "")) out.answers[id] = src[id];
     const tries = [isObj(old.best) && Number.isFinite(old.best[n]) ? old.best[n] : null, scoreOf(n, a), scoreOf(n, out.answers)].filter((x) => x !== null);
+    // the Practice Lab: the newest writing stays, and once handed in it stays handed in
+    const w = [workOf(old, n), workOf(inc, n)].filter(Boolean).sort((x, y) => (x.at < y.at ? 1 : -1)); if (w.length) { const sent = w.map((x) => x.sent).filter(Boolean).sort()[0]; out.work[n] = { a: w[0].a, at: w[0].at, ...(sent ? { sent } : {}) }; }
     if (tries.length) out.best[n] = Math.max(...tries);
   });
   return out;
@@ -50,9 +55,9 @@ export function mergeProgress(old, inc) {
 export function dayProgress(p, before = {}) {
   const out = {};
   DAYS.forEach((d, i) => {
-    const n = i + 1, seen = p.seen[n] || 0, all = p.best[n] !== undefined; if (!seen && !checksOf(n).some((id) => p.answers[id])) return;
-    const done = all && seen >= d.to - d.from + 1, was = isObj(before) && isObj(before[n]) ? before[n] : {};
-    out[n] = { seen, slides: d.to - d.from + 1, done, ...(done ? { doneAt: was.doneAt || new Date().toISOString() } : {}), ...(all ? { score: p.best[n] } : {}) };
+    const n = i + 1, seen = p.seen[n] || 0, all = p.best[n] !== undefined; if (!seen && !p.work[n] && !checksOf(n).some((id) => p.answers[id])) return;
+    const done = seen >= d.to - d.from + 1 && !!(p.work[n] && p.work[n].sent) && p.best[n] >= PASS, was = isObj(before) && isObj(before[n]) ? before[n] : {};
+    out[n] = { seen, slides: d.to - d.from + 1, done, ...(done ? { doneAt: was.doneAt || new Date().toISOString() } : {}), ...(p.work[n] && p.work[n].sent ? { sent: p.work[n].sent } : {}), ...(all ? { score: p.best[n] } : {}) };
   });
   return out;
 }
